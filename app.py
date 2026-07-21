@@ -1,0 +1,156 @@
+"""weather-lookup: a tiny city -> current-weather web app.
+
+Stdlib only, so it builds and runs with no dependency install. Looks up a city's
+coordinates and current weather from the free, key-less Open-Meteo API, and falls
+back to a small built-in sample when the network is unavailable so the app still
+responds. Binds the PORT environment variable and exposes /healthz.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import time
+import urllib.parse
+import urllib.request
+from datetime import UTC, datetime
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any
+
+STARTED_AT = time.monotonic()
+ROOT = Path(__file__).resolve().parent
+INDEX_HTML = (ROOT / "index.html").read_bytes()
+
+GEOCODE_URL = "https://geocoding-api.open-meteo.com/v1/search"
+FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
+
+# Offline fallback so the app answers even without external network. Coordinates
+# are approximate; used only when the live geocoder cannot be reached.
+FALLBACK_CITIES: dict[str, tuple[float, float]] = {
+    "copenhagen": (55.6761, 12.5683),
+    "london": (51.5072, -0.1276),
+    "new york": (40.7128, -74.0060),
+    "tokyo": (35.6762, 139.6503),
+    "paris": (48.8566, 2.3522),
+}
+
+# Open-Meteo weather codes -> human text (subset).
+WEATHER_CODES: dict[int, str] = {
+    0: "clear sky", 1: "mainly clear", 2: "partly cloudy", 3: "overcast",
+    45: "fog", 48: "depositing rime fog", 51: "light drizzle", 61: "light rain",
+    63: "rain", 65: "heavy rain", 71: "light snow", 73: "snow", 75: "heavy snow",
+    80: "rain showers", 95: "thunderstorm",
+}
+
+
+def _get_json(url: str, params: dict[str, Any], timeout: float = 4.0) -> Any:
+    query = urllib.parse.urlencode(params)
+    req = urllib.request.Request(f"{url}?{query}", headers={"User-Agent": "weather-lookup/1.0"})
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
+
+def geocode(city: str) -> tuple[float, float, str] | None:
+    """Return (lat, lon, resolved_name) for a city, or None if unknown."""
+    city = city.strip()
+    if not city:
+        return None
+    try:
+        data = _get_json(GEOCODE_URL, {"name": city, "count": 1})
+        results = data.get("results") or []
+        if results:
+            top = results[0]
+            label = ", ".join(p for p in (top.get("name"), top.get("country")) if p)
+            return float(top["latitude"]), float(top["longitude"]), label or city
+    except Exception:
+        pass
+    coords = FALLBACK_CITIES.get(city.lower())
+    if coords:
+        return coords[0], coords[1], city.title()
+    return None
+
+
+def current_weather(city: str) -> dict[str, Any]:
+    """Look up current weather for a city. Always returns a JSON-able dict."""
+    located = geocode(city)
+    if located is None:
+        return {"error": "unknown_city", "message": f"Could not find a city named {city!r}."}
+    lat, lon, label = located
+    try:
+        data = _get_json(FORECAST_URL, {
+            "latitude": lat, "longitude": lon, "current_weather": True,
+        })
+        cw = data.get("current_weather") or {}
+        code = int(cw.get("weathercode", -1))
+        return {
+            "city": label,
+            "latitude": lat,
+            "longitude": lon,
+            "temperature_c": cw.get("temperature"),
+            "wind_kmh": cw.get("windspeed"),
+            "conditions": WEATHER_CODES.get(code, "unknown"),
+            "source": "open-meteo",
+            "checked_at": datetime.now(UTC).isoformat(),
+        }
+    except Exception:
+        return {
+            "city": label, "latitude": lat, "longitude": lon,
+            "error": "forecast_unavailable",
+            "message": "Located the city, but the live forecast service is unreachable.",
+        }
+
+
+def status_payload() -> dict[str, Any]:
+    return {
+        "status": "ok",
+        "service": "weather-lookup",
+        "checked_at": datetime.now(UTC).isoformat(),
+        "uptime_seconds": round(time.monotonic() - STARTED_AT, 3),
+    }
+
+
+def route_response(path: str) -> tuple[int, str, bytes]:
+    parsed = urllib.parse.urlparse(path)
+    route = parsed.path
+    if route == "/":
+        return HTTPStatus.OK, "text/html; charset=utf-8", INDEX_HTML
+    if route in {"/healthz", "/api/status"}:
+        body = json.dumps(status_payload(), separators=(",", ":")).encode()
+        return HTTPStatus.OK, "application/json; charset=utf-8", body
+    if route == "/api/weather":
+        params = urllib.parse.parse_qs(parsed.query)
+        city = (params.get("city") or [""])[0]
+        result = current_weather(city)
+        code = HTTPStatus.OK if "error" not in result else HTTPStatus.BAD_REQUEST
+        body = json.dumps(result).encode()
+        return code, "application/json; charset=utf-8", body
+    body = json.dumps({"error": "not_found"}).encode()
+    return HTTPStatus.NOT_FOUND, "application/json; charset=utf-8", body
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "WeatherLookup/1.0"
+
+    def do_GET(self) -> None:  # noqa: N802 - stdlib signature
+        status, content_type, body = route_response(self.path)
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *_args: Any) -> None:
+        return  # quiet
+
+
+def main() -> None:
+    port = int(os.environ.get("PORT", "8080"))
+    server = ThreadingHTTPServer(("0.0.0.0", port), Handler)
+    print(f"weather-lookup listening on :{port}", flush=True)
+    server.serve_forever()
+
+
+if __name__ == "__main__":
+    main()

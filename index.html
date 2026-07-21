@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Weather Lookup</title>
+  <style>
+    :root { color-scheme: light dark; }
+    body { font-family: system-ui, sans-serif; max-width: 32rem; margin: 3rem auto; padding: 0 1rem; }
+    h1 { font-size: 1.4rem; }
+    form { display: flex; gap: 0.5rem; margin: 1.5rem 0; }
+    input { flex: 1; padding: 0.6rem; font-size: 1rem; }
+    button { padding: 0.6rem 1rem; font-size: 1rem; cursor: pointer; }
+    .card { padding: 1.25rem; border: 1px solid #8884; border-radius: 0.6rem; }
+    .temp { font-size: 2.4rem; font-weight: 600; }
+    .muted { opacity: 0.7; font-size: 0.85rem; }
+    .err { color: #c0392b; }
+  </style>
+</head>
+<body>
+  <h1>🌤️ Weather Lookup</h1>
+  <p class="muted">Type a city and get its current weather.</p>
+  <form id="f">
+    <input id="city" name="city" placeholder="e.g. Copenhagen" autocomplete="off" />
+    <button type="submit">Look up</button>
+  </form>
+  <div id="out"></div>
+  <script>
+    const f = document.getElementById("f");
+    const out = document.getElementById("out");
+    f.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const city = document.getElementById("city").value.trim();
+      if (!city) return;
+      out.innerHTML = '<p class="muted">Looking up…</p>';
+      try {
+        const r = await fetch(`/api/weather?city=${encodeURIComponent(city)}`);
+        const d = await r.json();
+        if (d.error) {
+          out.innerHTML = `<div class="card err">${d.message || d.error}</div>`;
+          return;
+        }
+        out.innerHTML = `<div class="card">
+          <div>${d.city}</div>
+          <div class="temp">${d.temperature_c ?? "?"}°C</div>
+          <div>${d.conditions} · wind ${d.wind_kmh ?? "?"} km/h</div>
+          <div class="muted">source: ${d.source} · ${d.checked_at}</div>
+        </div>`;
+      } catch (err) {
+        out.innerHTML = `<div class="card err">Request failed: ${err}</div>`;
+      }
+    });
+  </script>
+</body>
+</html>
