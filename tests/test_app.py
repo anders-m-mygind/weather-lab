@@ -69,6 +69,61 @@ class RoutingTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(json.loads(body)["city"], "Testville")
 
+    def test_compare_route_trims_values_and_preserves_order(self):
+        responses = [
+            {"city": "Copenhagen", "daily_forecast": [{"date": "2026-07-23"}]},
+            {"city": "Oslo", "forecast_notice": "partial"},
+        ]
+        with mock.patch.object(app, "current_weather", side_effect=responses) as current_weather:
+            status, _, body = app.route_response(
+                "/api/weather/compare?city_a=%20Copenhagen%20&city_b=%20Oslo%20&ignored=1"
+            )
+        result = json.loads(body)
+        self.assertEqual(status, 200)
+        self.assertEqual(
+            result,
+            {
+                "cities": [
+                    {
+                        "slot": "city_a",
+                        "query": "Copenhagen",
+                        "response": responses[0],
+                    },
+                    {
+                        "slot": "city_b",
+                        "query": "Oslo",
+                        "response": responses[1],
+                    },
+                ]
+            },
+        )
+        current_weather.assert_has_calls([mock.call("Copenhagen"), mock.call("Oslo")])
+        self.assertEqual(current_weather.call_count, 2)
+
+    def test_compare_route_keeps_mixed_results_in_200(self):
+        responses = [
+            {"city": "Copenhagen", "daily_forecast": [{"date": "2026-07-23"}]},
+            {"error": "forecast_unavailable", "message": "offline"},
+        ]
+        with mock.patch.object(app, "current_weather", side_effect=responses):
+            status, _, body = app.route_response("/api/weather/compare?city_a=Copenhagen&city_b=Oslo")
+        result = json.loads(body)
+        self.assertEqual(status, 200)
+        self.assertEqual(result["cities"][0]["response"], responses[0])
+        self.assertEqual(result["cities"][1]["response"], responses[1])
+
+    def test_compare_route_keeps_double_failures_in_200(self):
+        responses = [
+            {"error": "unknown_city", "message": "missing"},
+            {"error": "forecast_unavailable", "message": "offline"},
+        ]
+        with mock.patch.object(app, "current_weather", side_effect=responses):
+            status, _, body = app.route_response("/api/weather/compare?city_a=Atlantis&city_b=Oslo")
+        result = json.loads(body)
+        self.assertEqual(status, 200)
+        self.assertEqual(result["cities"][0]["response"], responses[0])
+        self.assertEqual(result["cities"][1]["response"], responses[1])
+
     def test_weather_error_is_400(self):
         with mock.patch.object(app, "current_weather",
                                return_value={"error": "unknown_city", "message": "no"}):
@@ -119,6 +174,33 @@ class RoutingTests(unittest.TestCase):
             status, _, body = app.route_response("/api/weather?city=zzz")
         self.assertEqual(status, 400)
         self.assertEqual(json.loads(body)["error"], "unknown_city")
+
+    def test_compare_route_rejects_invalid_requests(self):
+        invalid_requests = [
+            "/api/weather/compare",
+            "/api/weather/compare?city_a=Copenhagen",
+            "/api/weather/compare?city_b=Oslo",
+            "/api/weather/compare?city_a=%20&city_b=Oslo",
+            "/api/weather/compare?city_a=Copenhagen&city_b=%20",
+            "/api/weather/compare?city_a=Copenhagen&city_b=copenhagen",
+            "/api/weather/compare?city_a=Copenhagen&city_a=Oslo&city_b=Oslo",
+            "/api/weather/compare?city_a=Copenhagen&city_b=Oslo&city_b=Bergen",
+            "/api/weather/compare?city_a=%20Copenhagen%20&city_b=%20copenhagen%20",
+        ]
+        for request_path in invalid_requests:
+            with self.subTest(request_path=request_path):
+                status, _, body = app.route_response(request_path)
+                self.assertEqual(status, 400)
+                self.assertEqual(json.loads(body), app.COMPARE_REQUEST_ERROR)
+
+    def test_compare_route_ignores_unrelated_query_params(self):
+        with mock.patch.object(app, "current_weather", side_effect=[{"ok": 1}, {"ok": 2}]):
+            status, _, body = app.route_response(
+                "/api/weather/compare?city_a=Copenhagen&city_b=Oslo&foo=bar&baz=1"
+            )
+        result = json.loads(body)
+        self.assertEqual(status, 200)
+        self.assertEqual([city["query"] for city in result["cities"]], ["Copenhagen", "Oslo"])
 
     def test_forecast_only_failure_returns_notice(self):
         payload = forecast_payload(
