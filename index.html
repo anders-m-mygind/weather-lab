@@ -66,9 +66,9 @@
 
     .hero {
       display: grid;
-      gap: 1.1rem;
-      margin-bottom: 1.25rem;
-      padding: clamp(1.25rem, 3vw, 1.75rem);
+      gap: 1rem;
+      margin-bottom: 1rem;
+      padding: clamp(1.25rem, 3vw, 1.85rem);
       border: 1px solid var(--line);
       border-radius: var(--radius-xl);
       background: linear-gradient(180deg, rgba(255, 255, 255, 0.94), rgba(248, 250, 255, 0.92));
@@ -101,15 +101,14 @@
     }
 
     form {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 0.75rem;
-      align-items: stretch;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+      gap: 0.85rem;
+      align-items: end;
       margin-top: 0.25rem;
     }
 
     .field {
-      flex: 1 1 17rem;
       min-width: 0;
       display: grid;
       gap: 0.35rem;
@@ -131,6 +130,11 @@
       font: inherit;
       color: var(--text);
       box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7);
+    }
+
+    input[aria-invalid="true"] {
+      border-color: var(--error-line);
+      box-shadow: 0 0 0 3px rgba(240, 166, 162, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.7);
     }
 
     input:focus {
@@ -155,9 +159,31 @@
     button:hover { filter: brightness(1.04); }
     button:focus { outline: 3px solid rgba(39, 94, 254, 0.22); outline-offset: 2px; }
 
+    .form-status {
+      min-height: 1.4rem;
+      margin: 0.2rem 0 0;
+      color: var(--muted);
+      font-size: 0.95rem;
+      line-height: 1.45;
+    }
+
+    .form-status[data-state="error"] {
+      padding: 0.85rem 1rem;
+      border: 1px solid var(--error-line);
+      border-radius: var(--radius-md);
+      background: var(--error-bg);
+      color: #8d221d;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55);
+    }
+
     .results {
       display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 1rem;
+    }
+
+    .results > .status {
+      grid-column: 1 / -1;
     }
 
     .status {
@@ -177,6 +203,30 @@
       box-shadow: var(--shadow);
       overflow: clip;
       overflow-wrap: anywhere;
+    }
+
+    .compare-panel {
+      display: grid;
+      gap: 0.95rem;
+      align-content: start;
+      padding: 1rem 1.05rem 1.1rem;
+    }
+
+    .compare-panel-head {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.45rem 0.9rem;
+      justify-content: space-between;
+      align-items: baseline;
+    }
+
+    .panel-kicker {
+      margin: 0 0 0.2rem;
+      color: var(--accent);
+      font-size: 0.72rem;
+      font-weight: 800;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
     }
 
     .card-head {
@@ -298,7 +348,7 @@
 
     .forecast-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
       gap: 0.85rem;
     }
 
@@ -311,7 +361,7 @@
       border-radius: var(--radius-lg);
       background: rgba(255, 255, 255, 0.84);
       box-shadow: 0 10px 20px rgba(23, 39, 56, 0.06);
-      overflow-wrap: anywhere;
+      overflow-wrap: normal;
     }
 
     .forecast-tile .day {
@@ -378,6 +428,17 @@
       box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6);
     }
 
+    .inline-error {
+      display: grid;
+      gap: 0.45rem;
+      padding: 1rem 1.05rem;
+      border-radius: var(--radius-lg);
+      border: 1px solid var(--error-line);
+      background: var(--error-bg);
+      color: #8d221d;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6);
+    }
+
     .forecast-unavailable strong {
       font-size: 0.98rem;
     }
@@ -400,6 +461,10 @@
     }
 
     @media (max-width: 720px) {
+      form {
+        grid-template-columns: 1fr;
+      }
+
       .current-grid {
         grid-template-columns: 1fr;
       }
@@ -407,6 +472,10 @@
       button {
         min-width: 0;
         width: 100%;
+      }
+
+      .results {
+        grid-template-columns: 1fr;
       }
     }
 
@@ -436,25 +505,32 @@
 <body>
   <div class="shell">
     <section class="hero" aria-labelledby="title">
-      <p class="eyebrow">Weather lookup</p>
-      <h1 id="title">Today's weather plus the next four days</h1>
-      <p class="lede">Look up a city to see the current weather card first, then a four-tile forecast strip with readable day labels, dates, weather indicators, and temperature ranges.</p>
-      <form id="f">
+      <p class="eyebrow">Two-city compare</p>
+      <h1 id="title">See two cities side by side</h1>
+      <p class="lede">Compare two required cities in one pass. Each panel keeps its own current weather, forecast tiles, and inline error state, and every new compare replaces the previous results atomically.</p>
+      <form id="f" novalidate>
         <div class="field">
-          <label for="city">City</label>
-          <input id="city" name="city" placeholder="e.g. Copenhagen" autocomplete="off" />
+          <label for="city-a">First city</label>
+          <input id="city-a" name="city_a" placeholder="e.g. Copenhagen" autocomplete="off" required />
         </div>
-        <button type="submit">Look up weather</button>
+        <div class="field">
+          <label for="city-b">Second city</label>
+          <input id="city-b" name="city_b" placeholder="e.g. Oslo" autocomplete="off" required />
+        </div>
+        <button type="submit">Compare cities</button>
       </form>
+      <p id="form-status" class="form-status" aria-live="assertive"></p>
     </section>
 
-    <section id="out" class="results" aria-live="polite" aria-busy="false"></section>
+    <section id="out" class="results" aria-live="polite" aria-busy="false" aria-label="Comparison results"></section>
   </div>
 
   <script>
     const f = document.getElementById("f");
     const out = document.getElementById("out");
-    const cityInput = document.getElementById("city");
+    const status = document.getElementById("form-status");
+    const cityAInput = document.getElementById("city-a");
+    const cityBInput = document.getElementById("city-b");
 
     const conditionIcons = [
       { match: /(thunderstorm|storm)/i, icon: "⚡" },
@@ -505,20 +581,43 @@
       return "◌";
     }
 
-    function renderMessage(message, className = "status") {
-      const node = createEl("div", className);
-      node.textContent = message;
-      out.replaceChildren(node);
+    function isRecord(value) {
+      return Boolean(value) && typeof value === "object" && !Array.isArray(value);
     }
 
-    function renderError(data) {
-      const panel = createEl("article", "status panel error-card");
-      panel.dataset.testid = "error-state";
+    function clearValidation() {
+      [cityAInput, cityBInput].forEach((input) => {
+        input.removeAttribute("aria-invalid");
+      });
+    }
 
-      const title = createEl("p", "error-title", "City lookup failed");
-      const copy = createEl("p", "error-copy", data.message || data.error || "Request failed.");
-      panel.append(title, copy);
-      out.replaceChildren(panel);
+    function setFieldError(input) {
+      input.setAttribute("aria-invalid", "true");
+    }
+
+    function clearStatus() {
+      status.textContent = "";
+      status.removeAttribute("data-state");
+    }
+
+    function showStatus(message, state = "info") {
+      status.textContent = message;
+      status.dataset.state = state;
+    }
+
+    function slotLabel(slot) {
+      return slot === "city_a" ? "First city" : "Second city";
+    }
+
+    function clearResults(message = "Comparing cities...") {
+      out.replaceChildren(createEl("div", "status", message));
+      out.setAttribute("aria-busy", "true");
+    }
+
+    function renderPageError(message) {
+      showStatus(message, "error");
+      out.replaceChildren();
+      out.setAttribute("aria-busy", "false");
     }
 
     function renderCurrentCard(data) {
@@ -586,7 +685,7 @@
 
         const description = createEl("div");
         const condition = createEl("p", "conditions", row.conditions || "unknown");
-        const label = createEl("p", "meta", "Weather indicator");
+        const label = createEl("p", "meta", "Forecast");
         description.append(condition, label);
         visual.append(indicator, description);
 
@@ -616,34 +715,125 @@
       return notice;
     }
 
-    function renderSuccess(data) {
-      const nodes = [renderCurrentCard(data)];
-      if (Array.isArray(data.daily_forecast) && data.daily_forecast.length) {
-        nodes.push(renderForecast(data));
-      } else if (data.forecast_notice) {
-        nodes.push(renderForecastNotice(data));
+    function renderErrorPanel(slotData) {
+      const response = slotData.response || {};
+      const panel = createEl("article", "panel compare-panel error-card");
+      panel.dataset.testid = "compare-panel";
+      panel.dataset.slot = slotData.slot || "";
+      panel.dataset.state = "error";
+
+      const error = createEl("section", "inline-error");
+      error.dataset.testid = "slot-error";
+      error.append(
+        createEl("strong", "", `${slotLabel(slotData.slot)} lookup failed`),
+        createEl("p", "", response.message || response.error || "Request failed.")
+      );
+      panel.append(error);
+      return panel;
+    }
+
+    function renderPanel(slotData) {
+      const response = slotData.response || {};
+      if (response.error) {
+        return renderErrorPanel(slotData);
       }
-      out.replaceChildren(...nodes);
+
+      const panel = createEl("article", "panel compare-panel");
+      panel.dataset.testid = "compare-panel";
+      panel.dataset.slot = slotData.slot || "";
+      panel.dataset.state = Array.isArray(response.daily_forecast) && response.daily_forecast.length ? "success" : "degraded";
+
+      const head = createEl("header", "compare-panel-head");
+      const titleGroup = document.createElement("div");
+      titleGroup.append(
+        createEl("p", "panel-kicker", slotLabel(slotData.slot)),
+        createEl("h2", "city", response.city || slotData.query || "Unknown city")
+      );
+      head.append(
+        titleGroup,
+        createEl("p", "meta", slotData.query ? `Entered ${slotData.query}` : "Submitted city")
+      );
+
+      const body = document.createElement("div");
+      body.append(renderCurrentCard(response));
+      if (Array.isArray(response.daily_forecast) && response.daily_forecast.length) {
+        body.append(renderForecast(response));
+      } else if (response.forecast_notice) {
+        body.append(renderForecastNotice(response));
+      }
+
+      panel.append(head, body);
+      return panel;
+    }
+
+    function renderCompare(data) {
+      if (!isRecord(data) || !Array.isArray(data.cities) || data.cities.length !== 2) {
+        renderPageError("Compare response was malformed. Please try again.");
+        return;
+      }
+
+      const expectedSlots = ["city_a", "city_b"];
+      const invalid = data.cities.some((slotData, index) => {
+        return !isRecord(slotData) || slotData.slot !== expectedSlots[index] || !isRecord(slotData.response);
+      });
+      if (invalid) {
+        renderPageError("Compare response was malformed. Please try again.");
+        return;
+      }
+
+      out.replaceChildren(...data.cities.map(renderPanel));
+      out.setAttribute("aria-busy", "false");
+    }
+
+    function validateCities() {
+      clearValidation();
+      clearStatus();
+
+      const cityA = cityAInput.value.trim();
+      const cityB = cityBInput.value.trim();
+
+      if (!cityA || !cityB) {
+        if (!cityA) setFieldError(cityAInput);
+        if (!cityB) setFieldError(cityBInput);
+        showStatus("Enter both city names before comparing.", "error");
+        return null;
+      }
+
+      if (cityA.toLowerCase() === cityB.toLowerCase()) {
+        setFieldError(cityAInput);
+        setFieldError(cityBInput);
+        showStatus("Choose two different cities.", "error");
+        return null;
+      }
+
+      return { cityA, cityB };
     }
 
     f.addEventListener("submit", async (e) => {
       e.preventDefault();
-      const city = cityInput.value.trim();
-      if (!city) return;
-      out.replaceChildren(createEl("div", "status", "Looking up weather..."));
-      out.setAttribute("aria-busy", "true");
+      const cities = validateCities();
+      if (!cities) {
+        return;
+      }
+
+      clearStatus();
+      clearResults("Comparing cities...");
       try {
-        const r = await fetch(`/api/weather?city=${encodeURIComponent(city)}`);
+        const r = await fetch(
+          `/api/weather/compare?city_a=${encodeURIComponent(cities.cityA)}&city_b=${encodeURIComponent(cities.cityB)}`
+        );
         const d = await r.json();
-        if (!r.ok || d.error) {
-          renderError(d);
+        if (!r.ok) {
+          renderPageError(d?.message || d?.error || "Compare request failed.");
           return;
         }
-        renderSuccess(d);
+        renderCompare(d);
       } catch (err) {
-        renderMessage(`Request failed: ${err}`, "status panel error-card");
+        renderPageError(`Request failed: ${err}`);
       } finally {
-        out.setAttribute("aria-busy", "false");
+        if (out.getAttribute("aria-busy") === "true") {
+          out.setAttribute("aria-busy", "false");
+        }
       }
     });
   </script>
