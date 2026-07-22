@@ -13,7 +13,7 @@ import os
 import time
 import urllib.parse
 import urllib.request
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -52,6 +52,16 @@ def _get_json(url: str, params: dict[str, Any], timeout: float = 4.0) -> Any:
         return json.loads(resp.read().decode("utf-8"))
 
 
+def _forecast_request(lat: float, lon: float) -> dict[str, Any]:
+    return {
+        "latitude": lat,
+        "longitude": lon,
+        "current_weather": "true",
+        "daily": "weathercode,temperature_2m_max,temperature_2m_min",
+        "timezone": "auto",
+    }
+
+
 def geocode(city: str) -> tuple[float, float, str] | None:
     """Return (lat, lon, resolved_name) for a city, or None if unknown."""
     city = city.strip()
@@ -72,6 +82,54 @@ def geocode(city: str) -> tuple[float, float, str] | None:
     return None
 
 
+def _daily_forecast_rows(data: dict[str, Any]) -> list[dict[str, Any]] | None:
+    current = data.get("current_weather") or {}
+    daily = data.get("daily") or {}
+    current_time = current.get("time")
+    if not current_time:
+        return None
+    try:
+        current_date = datetime.fromisoformat(current_time).date()
+    except ValueError:
+        return None
+
+    expected_dates = [
+        (current_date + timedelta(days=offset)).isoformat()
+        for offset in range(1, 5)
+    ]
+    times = daily.get("time")
+    weathercodes = daily.get("weathercode")
+    max_values = daily.get("temperature_2m_max")
+    min_values = daily.get("temperature_2m_min")
+    arrays = (times, weathercodes, max_values, min_values)
+    if not all(isinstance(values, list) for values in arrays):
+        return None
+    if not all(len(values) == len(times) for values in arrays):
+        return None
+    if len(set(times)) != len(times):
+        return None
+
+    rows: list[dict[str, Any]] = []
+    for expected_date in expected_dates:
+        try:
+            index = times.index(expected_date)
+        except ValueError:
+            return None
+        code = weathercodes[index]
+        try:
+            code_value = int(code)
+        except (TypeError, ValueError):
+            return None
+        rows.append({
+            "date": expected_date,
+            "weathercode": code_value,
+            "conditions": WEATHER_CODES.get(code_value, "unknown"),
+            "temperature_c_max": max_values[index],
+            "temperature_c_min": min_values[index],
+        })
+    return rows
+
+
 def current_weather(city: str) -> dict[str, Any]:
     """Look up current weather for a city. Always returns a JSON-able dict."""
     located = geocode(city)
@@ -79,12 +137,18 @@ def current_weather(city: str) -> dict[str, Any]:
         return {"error": "unknown_city", "message": f"Could not find a city named {city!r}."}
     lat, lon, label = located
     try:
-        data = _get_json(FORECAST_URL, {
-            "latitude": lat, "longitude": lon, "current_weather": True,
-        })
+        data = _get_json(FORECAST_URL, _forecast_request(lat, lon))
         cw = data.get("current_weather") or {}
+        if not cw.get("time"):
+            return {
+                "city": label,
+                "latitude": lat,
+                "longitude": lon,
+                "error": "forecast_unavailable",
+                "message": "Located the city, but the live forecast service is unreachable.",
+            }
         code = int(cw.get("weathercode", -1))
-        return {
+        result: dict[str, Any] = {
             "city": label,
             "latitude": lat,
             "longitude": lon,
@@ -94,6 +158,15 @@ def current_weather(city: str) -> dict[str, Any]:
             "source": "open-meteo",
             "checked_at": datetime.now(UTC).isoformat(),
         }
+        rows = _daily_forecast_rows(data)
+        if rows is None:
+            result["forecast_notice"] = (
+                "Forecast data was available for the city, but a complete four-day "
+                "local forecast could not be assembled."
+            )
+        else:
+            result["daily_forecast"] = rows
+        return result
     except Exception:
         return {
             "city": label, "latitude": lat, "longitude": lon,
