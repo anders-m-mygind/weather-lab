@@ -305,7 +305,7 @@ test("second compare replaces stale panels and can show a mixed success and unkn
   await expect(page.getByTestId("forecast-tile")).toHaveCount(4);
 });
 
-test("compare renders a forecast notice in one slot and a forecast-unavailable error in another", async ({ page }) => {
+test("compare renders a forecast notice in one slot and keeps the notice panel separate from errors", async ({ page }) => {
   const requests = [];
   await setupCompareRoute(page, requests);
   await page.goto("/");
@@ -319,6 +319,24 @@ test("compare renders a forecast notice in one slot and a forecast-unavailable e
   await expect(slotPanel(page, "city_b")).toContainText(
     "Forecast data was available for the city, but a complete four-day local forecast could not be assembled."
   );
+});
+
+test("compare renders a forecast-unavailable error in one slot and does not confuse it with forecast notice", async ({ page }) => {
+  const requests = [];
+  await setupCompareRoute(page, requests);
+  await page.goto("/");
+
+  await compareCities(page, "Copenhagen", "Reykjavik");
+  await expect(page.getByTestId("compare-panel")).toHaveCount(2);
+
+  await expect(slotPanel(page, "city_a").getByTestId("forecast-tile")).toHaveCount(4);
+  await expect(slotPanel(page, "city_b").getByTestId("slot-error")).toHaveCount(1);
+  await expect(slotPanel(page, "city_b")).toContainText("Second city lookup failed");
+  await expect(slotPanel(page, "city_b")).toContainText(
+    "Located the city, but the live forecast service is unreachable."
+  );
+  await expect(slotPanel(page, "city_b").getByTestId("forecast-unavailable")).toHaveCount(0);
+  await expect(page.getByTestId("compare-panel").nth(1)).toHaveAttribute("data-state", "error");
 });
 
 test("compare renders both errors independently when the server returns HTTP 200", async ({ page }) => {
