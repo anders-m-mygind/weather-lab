@@ -5,49 +5,635 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Weather Lookup</title>
   <style>
-    :root { color-scheme: light dark; }
-    body { font-family: system-ui, sans-serif; max-width: 32rem; margin: 3rem auto; padding: 0 1rem; }
-    h1 { font-size: 1.4rem; }
-    form { display: flex; gap: 0.5rem; margin: 1.5rem 0; }
-    input { flex: 1; padding: 0.6rem; font-size: 1rem; }
-    button { padding: 0.6rem 1rem; font-size: 1rem; cursor: pointer; }
-    .card { padding: 1.25rem; border: 1px solid #8884; border-radius: 0.6rem; }
-    .temp { font-size: 2.4rem; font-weight: 600; }
-    .muted { opacity: 0.7; font-size: 0.85rem; }
-    .err { color: #c0392b; }
+    :root {
+      color-scheme: light;
+      --bg: #f3efe7;
+      --bg-accent: #dbe9ff;
+      --panel: rgba(255, 255, 255, 0.86);
+      --panel-strong: #ffffff;
+      --text: #15202b;
+      --muted: #5f6b7a;
+      --line: rgba(21, 32, 43, 0.12);
+      --shadow: 0 18px 40px rgba(23, 39, 56, 0.12);
+      --shadow-soft: 0 10px 24px rgba(23, 39, 56, 0.08);
+      --accent: #275efe;
+      --accent-2: #18a999;
+      --warning-bg: #fff4db;
+      --warning-line: #f2c86d;
+      --error-bg: #fff0ef;
+      --error-line: #f0a6a2;
+      --radius-xl: 1.4rem;
+      --radius-lg: 1rem;
+      --radius-md: 0.8rem;
+      --radius-sm: 0.6rem;
+    }
+
+    * { box-sizing: border-box; }
+
+    html {
+      overflow-x: clip;
+      background:
+        radial-gradient(circle at top left, rgba(39, 94, 254, 0.18), transparent 32%),
+        radial-gradient(circle at right 10% top 18%, rgba(24, 169, 153, 0.16), transparent 26%),
+        linear-gradient(180deg, #fbf8f2 0%, var(--bg) 100%);
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      color: var(--text);
+      font-family: "Avenir Next", "Segoe UI", system-ui, sans-serif;
+      overflow-x: clip;
+    }
+
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      background:
+        linear-gradient(115deg, rgba(255, 255, 255, 0.38), transparent 48%),
+        radial-gradient(circle at 50% -10%, rgba(255, 255, 255, 0.85), transparent 42%);
+      opacity: 0.8;
+      z-index: -1;
+    }
+
+    .shell {
+      width: min(100%, 76rem);
+      margin: 0 auto;
+      padding: clamp(1rem, 3vw, 2rem);
+    }
+
+    .hero {
+      display: grid;
+      gap: 1.1rem;
+      margin-bottom: 1.25rem;
+      padding: clamp(1.25rem, 3vw, 1.75rem);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-xl);
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.94), rgba(248, 250, 255, 0.92));
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(12px);
+    }
+
+    .eyebrow {
+      margin: 0;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      font-size: 0.74rem;
+      color: var(--accent);
+      font-weight: 700;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: clamp(2rem, 4vw, 3.4rem);
+      line-height: 1;
+      letter-spacing: -0.05em;
+    }
+
+    .lede {
+      margin: 0;
+      max-width: 56rem;
+      color: var(--muted);
+      font-size: 1rem;
+      line-height: 1.55;
+    }
+
+    form {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      align-items: stretch;
+      margin-top: 0.25rem;
+    }
+
+    .field {
+      flex: 1 1 17rem;
+      min-width: 0;
+      display: grid;
+      gap: 0.35rem;
+    }
+
+    label {
+      font-size: 0.9rem;
+      font-weight: 700;
+      color: var(--muted);
+    }
+
+    input {
+      width: 100%;
+      min-width: 0;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.9);
+      padding: 0.95rem 1.05rem;
+      font: inherit;
+      color: var(--text);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7);
+    }
+
+    input:focus {
+      outline: 3px solid rgba(39, 94, 254, 0.2);
+      border-color: rgba(39, 94, 254, 0.4);
+    }
+
+    button {
+      flex: 0 0 auto;
+      min-width: 10rem;
+      border: 0;
+      border-radius: 999px;
+      padding: 0.95rem 1.2rem;
+      font: inherit;
+      font-weight: 700;
+      color: white;
+      background: linear-gradient(135deg, var(--accent), #1d3fd1);
+      box-shadow: 0 12px 26px rgba(39, 94, 254, 0.28);
+      cursor: pointer;
+    }
+
+    button:hover { filter: brightness(1.04); }
+    button:focus { outline: 3px solid rgba(39, 94, 254, 0.22); outline-offset: 2px; }
+
+    .results {
+      display: grid;
+      gap: 1rem;
+    }
+
+    .status {
+      padding: 0.95rem 1rem;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--line);
+      background: rgba(255, 255, 255, 0.8);
+      color: var(--muted);
+      box-shadow: var(--shadow-soft);
+      overflow-wrap: anywhere;
+    }
+
+    .panel {
+      border: 1px solid var(--line);
+      border-radius: var(--radius-xl);
+      background: var(--panel);
+      box-shadow: var(--shadow);
+      overflow: clip;
+      overflow-wrap: anywhere;
+    }
+
+    .card-head {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.6rem 0.8rem;
+      align-items: baseline;
+      justify-content: space-between;
+      padding: 1rem 1.1rem 0;
+    }
+
+    .city {
+      margin: 0;
+      font-size: 1.4rem;
+      line-height: 1.15;
+      letter-spacing: -0.03em;
+      font-weight: 800;
+    }
+
+    .meta {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.92rem;
+    }
+
+    .current {
+      display: grid;
+      gap: 0.8rem;
+      padding: 0.9rem 1.1rem 1.1rem;
+    }
+
+    .current-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.8fr);
+      gap: 0.9rem;
+      align-items: stretch;
+    }
+
+    .primary-readout,
+    .secondary-readout {
+      border-radius: var(--radius-lg);
+      padding: 1rem;
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.88), rgba(246, 250, 255, 0.92));
+      border: 1px solid rgba(39, 94, 254, 0.08);
+    }
+
+    .temp {
+      margin: 0;
+      font-size: clamp(3rem, 9vw, 4.6rem);
+      line-height: 0.95;
+      letter-spacing: -0.08em;
+      font-weight: 800;
+    }
+
+    .conditions {
+      margin: 0.4rem 0 0;
+      font-size: 1.05rem;
+      font-weight: 700;
+    }
+
+    .detail-list {
+      display: grid;
+      gap: 0.55rem;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    .detail-list li {
+      display: flex;
+      justify-content: space-between;
+      gap: 0.75rem;
+      border-bottom: 1px solid rgba(21, 32, 43, 0.08);
+      padding-bottom: 0.5rem;
+      font-size: 0.96rem;
+    }
+
+    .detail-list li:last-child { border-bottom: 0; padding-bottom: 0; }
+
+    .detail-list span:first-child {
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    .detail-list span:last-child {
+      font-weight: 700;
+      text-align: right;
+    }
+
+    .forecast {
+      display: grid;
+      gap: 0.85rem;
+      padding: 1rem 1.1rem 1.15rem;
+      border-top: 1px solid rgba(21, 32, 43, 0.08);
+      background:
+        linear-gradient(180deg, rgba(39, 94, 254, 0.05), rgba(24, 169, 153, 0.05)),
+        rgba(255, 255, 255, 0.55);
+    }
+
+    .forecast-header {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.4rem 0.75rem;
+      align-items: baseline;
+      justify-content: space-between;
+    }
+
+    .forecast-header h2 {
+      margin: 0;
+      font-size: 1.05rem;
+      letter-spacing: -0.02em;
+    }
+
+    .forecast-header p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+
+    .forecast-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+      gap: 0.85rem;
+    }
+
+    .forecast-tile {
+      display: grid;
+      gap: 0.55rem;
+      min-width: 0;
+      padding: 0.9rem;
+      border: 1px solid rgba(39, 94, 254, 0.08);
+      border-radius: var(--radius-lg);
+      background: rgba(255, 255, 255, 0.84);
+      box-shadow: 0 10px 20px rgba(23, 39, 56, 0.06);
+      overflow-wrap: anywhere;
+    }
+
+    .forecast-tile .day {
+      display: flex;
+      justify-content: space-between;
+      gap: 0.65rem;
+      font-weight: 800;
+    }
+
+    .forecast-tile .date {
+      color: var(--muted);
+      font-size: 0.92rem;
+    }
+
+    .forecast-tile .visual {
+      display: grid;
+      grid-template-columns: auto 1fr;
+      align-items: center;
+      gap: 0.7rem;
+      padding: 0.7rem 0.8rem;
+      border-radius: var(--radius-md);
+      background: linear-gradient(135deg, rgba(39, 94, 254, 0.08), rgba(24, 169, 153, 0.1));
+    }
+
+    .indicator {
+      display: inline-grid;
+      place-items: center;
+      width: 2.8rem;
+      height: 2.8rem;
+      border-radius: 999px;
+      font-size: 1.4rem;
+      background: rgba(255, 255, 255, 0.92);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+    }
+
+    .forecast-tile .conditions {
+      margin: 0;
+      font-size: 0.95rem;
+      line-height: 1.35;
+    }
+
+    .range {
+      display: flex;
+      justify-content: space-between;
+      gap: 0.75rem;
+      font-size: 0.95rem;
+      font-weight: 700;
+    }
+
+    .range span {
+      padding: 0.3rem 0.55rem;
+      border-radius: 999px;
+      background: rgba(21, 32, 43, 0.05);
+    }
+
+    .forecast-unavailable {
+      display: grid;
+      gap: 0.45rem;
+      padding: 1rem 1.05rem;
+      border-radius: var(--radius-lg);
+      border: 1px solid var(--warning-line);
+      background: var(--warning-bg);
+      color: #6f4b00;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6);
+    }
+
+    .forecast-unavailable strong {
+      font-size: 0.98rem;
+    }
+
+    .error-card {
+      border-color: var(--error-line);
+      background: var(--error-bg);
+      color: #8d221d;
+    }
+
+    .error-title {
+      margin: 0 0 0.35rem;
+      font-size: 1rem;
+      font-weight: 800;
+    }
+
+    .error-copy {
+      margin: 0;
+      line-height: 1.5;
+    }
+
+    @media (max-width: 720px) {
+      .current-grid {
+        grid-template-columns: 1fr;
+      }
+
+      button {
+        min-width: 0;
+        width: 100%;
+      }
+    }
+
+    @media (max-width: 520px) {
+      .shell {
+        padding: 0.85rem;
+      }
+
+      .hero,
+      .panel {
+        border-radius: 1.1rem;
+      }
+
+      .card-head,
+      .current,
+      .forecast {
+        padding-left: 0.9rem;
+        padding-right: 0.9rem;
+      }
+
+      .forecast-grid {
+        grid-template-columns: 1fr;
+      }
+    }
   </style>
 </head>
 <body>
-  <h1>🌤️ Weather Lookup</h1>
-  <p class="muted">Type a city and get its current weather.</p>
-  <form id="f">
-    <input id="city" name="city" placeholder="e.g. Copenhagen" autocomplete="off" />
-    <button type="submit">Look up</button>
-  </form>
-  <div id="out"></div>
+  <div class="shell">
+    <section class="hero" aria-labelledby="title">
+      <p class="eyebrow">Weather lookup</p>
+      <h1 id="title">Today's weather plus the next four days</h1>
+      <p class="lede">Look up a city to see the current weather card first, then a four-tile forecast strip with readable day labels, dates, weather indicators, and temperature ranges.</p>
+      <form id="f">
+        <div class="field">
+          <label for="city">City</label>
+          <input id="city" name="city" placeholder="e.g. Copenhagen" autocomplete="off" />
+        </div>
+        <button type="submit">Look up weather</button>
+      </form>
+    </section>
+
+    <section id="out" class="results" aria-live="polite" aria-busy="false"></section>
+  </div>
+
   <script>
     const f = document.getElementById("f");
     const out = document.getElementById("out");
+    const cityInput = document.getElementById("city");
+
+    const conditionIcons = [
+      { match: /(thunderstorm|storm)/i, icon: "⚡" },
+      { match: /(snow|sleet|hail)/i, icon: "❄" },
+      { match: /(rain|drizzle)/i, icon: "☔" },
+      { match: /(fog|mist|haze)/i, icon: "〰" },
+      { match: /(cloud|overcast)/i, icon: "☁" },
+      { match: /(clear|sun|fair|mainly clear|partly cloudy)/i, icon: "☀" },
+    ];
+
+    function createEl(tag, className, text) {
+      const el = document.createElement(tag);
+      if (className) el.className = className;
+      if (text !== undefined) el.textContent = text;
+      return el;
+    }
+
+    function getForecastValue(row, primaryKey, fallbackKey) {
+      const primary = row?.[primaryKey];
+      return primary !== undefined ? primary : row?.[fallbackKey];
+    }
+
+    function formatTemp(value) {
+      if (value === null || value === undefined || value === "") return "n/a";
+      const number = Number(value);
+      return Number.isFinite(number) ? `${Math.round(number * 10) / 10}°C` : "n/a";
+    }
+
+    function weatherIndicator(row) {
+      const condition = String(row?.conditions || "");
+      const code = getForecastValue(row, "weather_code", "weathercode");
+      if (code === 0 || /clear/i.test(condition)) return "☀";
+      for (const entry of conditionIcons) {
+        if (entry.match.test(condition)) return entry.icon;
+      }
+      if (Number(code) === 2 || Number(code) === 3) return "☁";
+      if (Number(code) === 45 || Number(code) === 48) return "〰";
+      return "◌";
+    }
+
+    function renderMessage(message, className = "status") {
+      const node = createEl("div", className);
+      node.textContent = message;
+      out.replaceChildren(node);
+    }
+
+    function renderError(data) {
+      const panel = createEl("article", "status panel error-card");
+      panel.dataset.testid = "error-state";
+
+      const title = createEl("p", "error-title", "City lookup failed");
+      const copy = createEl("p", "error-copy", data.message || data.error || "Request failed.");
+      panel.append(title, copy);
+      out.replaceChildren(panel);
+    }
+
+    function renderCurrentCard(data) {
+      const card = createEl("article", "panel");
+      card.dataset.testid = "current-weather-card";
+
+      const head = createEl("header", "card-head");
+      const city = createEl("h2", "city", data.city || "Unknown city");
+      const meta = createEl("p", "meta", `Updated ${data.checked_at || "just now"}`);
+      head.append(city, meta);
+
+      const body = createEl("div", "current");
+      const grid = createEl("div", "current-grid");
+
+      const primary = createEl("section", "primary-readout");
+      const temp = createEl("p", "temp", `${Math.round((Number(data.temperature_c) || 0) * 10) / 10}°`);
+      const conditions = createEl("p", "conditions", data.conditions || "unknown");
+      primary.append(temp, conditions);
+
+      const secondary = createEl("section", "secondary-readout");
+      const details = createEl("ul", "detail-list");
+      [
+        ["Wind", `${data.wind_kmh ?? "?"} km/h`],
+        ["Source", data.source || "unknown"],
+        ["Latitude", data.latitude ?? "?"],
+        ["Longitude", data.longitude ?? "?"],
+      ].forEach(([label, value]) => {
+        const item = createEl("li");
+        item.append(createEl("span", "", label), createEl("span", "", String(value)));
+        details.append(item);
+      });
+      secondary.append(details);
+
+      grid.append(primary, secondary);
+      body.append(grid);
+      card.append(head, body);
+      return card;
+    }
+
+    function renderForecast(data) {
+      const rows = Array.isArray(data.daily_forecast) ? data.daily_forecast : [];
+      const forecast = createEl("section", "panel forecast");
+      forecast.dataset.testid = "forecast-region";
+
+      const header = createEl("div", "forecast-header");
+      header.append(
+        createEl("h2", "", "4-day forecast"),
+        createEl("p", "", "Tomorrow through the next three local days")
+      );
+
+      const grid = createEl("div", "forecast-grid");
+      rows.forEach((row) => {
+        const tile = createEl("article", "forecast-tile");
+        tile.dataset.testid = "forecast-tile";
+
+        const day = createEl("div", "day");
+        day.append(
+          createEl("span", "", row.weekday_label || "Day"),
+          createEl("span", "date", row.date || "")
+        );
+
+        const visual = createEl("div", "visual");
+        const indicator = createEl("span", "indicator", weatherIndicator(row));
+        indicator.setAttribute("aria-hidden", "true");
+
+        const description = createEl("div");
+        const condition = createEl("p", "conditions", row.conditions || "unknown");
+        const label = createEl("p", "meta", "Weather indicator");
+        description.append(condition, label);
+        visual.append(indicator, description);
+
+        const range = createEl("div", "range");
+        const max = getForecastValue(row, "temp_max_c", "temperature_c_max");
+        const min = getForecastValue(row, "temp_min_c", "temperature_c_min");
+        range.append(
+          createEl("span", "", `High ${formatTemp(max)}`),
+          createEl("span", "", `Low ${formatTemp(min)}`)
+        );
+
+        tile.append(day, visual, range);
+        grid.append(tile);
+      });
+
+      forecast.append(header, grid);
+      return forecast;
+    }
+
+    function renderForecastNotice(data) {
+      const notice = createEl("section", "forecast-unavailable");
+      notice.dataset.testid = "forecast-unavailable";
+      notice.append(
+        createEl("strong", "", "Forecast unavailable"),
+        createEl("div", "", data.forecast_notice || "Forecast data is unavailable for this city right now.")
+      );
+      return notice;
+    }
+
+    function renderSuccess(data) {
+      const nodes = [renderCurrentCard(data)];
+      if (Array.isArray(data.daily_forecast) && data.daily_forecast.length) {
+        nodes.push(renderForecast(data));
+      } else if (data.forecast_notice) {
+        nodes.push(renderForecastNotice(data));
+      }
+      out.replaceChildren(...nodes);
+    }
+
     f.addEventListener("submit", async (e) => {
       e.preventDefault();
-      const city = document.getElementById("city").value.trim();
+      const city = cityInput.value.trim();
       if (!city) return;
-      out.innerHTML = '<p class="muted">Looking up…</p>';
+      out.replaceChildren(createEl("div", "status", "Looking up weather..."));
+      out.setAttribute("aria-busy", "true");
       try {
         const r = await fetch(`/api/weather?city=${encodeURIComponent(city)}`);
         const d = await r.json();
-        if (d.error) {
-          out.innerHTML = `<div class="card err">${d.message || d.error}</div>`;
+        if (!r.ok || d.error) {
+          renderError(d);
           return;
         }
-        out.innerHTML = `<div class="card">
-          <div>${d.city}</div>
-          <div class="temp">${d.temperature_c ?? "?"}°C</div>
-          <div>${d.conditions} · wind ${d.wind_kmh ?? "?"} km/h</div>
-          <div class="muted">source: ${d.source} · ${d.checked_at}</div>
-        </div>`;
+        renderSuccess(d);
       } catch (err) {
-        out.innerHTML = `<div class="card err">Request failed: ${err}</div>`;
+        renderMessage(`Request failed: ${err}`, "status panel error-card");
+      } finally {
+        out.setAttribute("aria-busy", "false");
       }
     });
   </script>
