@@ -25,6 +25,10 @@ INDEX_HTML = (ROOT / "index.html").read_bytes()
 
 GEOCODE_URL = "https://geocoding-api.open-meteo.com/v1/search"
 FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
+COMPARE_REQUEST_ERROR = {
+    "error": "invalid_compare_request",
+    "message": "Provide two distinct non-empty cities using city_a and city_b.",
+}
 
 # Offline fallback so the app answers even without external network. Coordinates
 # are approximate; used only when the live geocoder cannot be reached.
@@ -175,6 +179,42 @@ def current_weather(city: str) -> dict[str, Any]:
         }
 
 
+def _compare_cities_from_query(query: str) -> tuple[str, str] | None:
+    params = urllib.parse.parse_qs(query, keep_blank_values=True)
+    for key in ("city_a", "city_b"):
+        values = params.get(key) or []
+        if len(values) != 1:
+            return None
+    city_a = (params["city_a"][0]).strip()
+    city_b = (params["city_b"][0]).strip()
+    if not city_a or not city_b:
+        return None
+    if city_a.casefold() == city_b.casefold():
+        return None
+    return city_a, city_b
+
+
+def compare_weather(city_a: str, city_b: str) -> dict[str, Any]:
+    city_a = city_a.strip()
+    city_b = city_b.strip()
+    if not city_a or not city_b or city_a.casefold() == city_b.casefold():
+        return COMPARE_REQUEST_ERROR.copy()
+    return {
+        "cities": [
+            {
+                "slot": "city_a",
+                "query": city_a,
+                "response": current_weather(city_a),
+            },
+            {
+                "slot": "city_b",
+                "query": city_b,
+                "response": current_weather(city_b),
+            },
+        ]
+    }
+
+
 def status_payload() -> dict[str, Any]:
     return {
         "status": "ok",
@@ -192,8 +232,17 @@ def route_response(path: str) -> tuple[int, str, bytes]:
     if route in {"/healthz", "/api/status"}:
         body = json.dumps(status_payload(), separators=(",", ":")).encode()
         return HTTPStatus.OK, "application/json; charset=utf-8", body
+    params = urllib.parse.parse_qs(parsed.query, keep_blank_values=True)
+    if route == "/api/weather/compare":
+        compare = _compare_cities_from_query(parsed.query)
+        if compare is None:
+            body = json.dumps(COMPARE_REQUEST_ERROR).encode()
+            return HTTPStatus.BAD_REQUEST, "application/json; charset=utf-8", body
+        result = compare_weather(*compare)
+        code = HTTPStatus.OK if "error" not in result else HTTPStatus.BAD_REQUEST
+        body = json.dumps(result).encode()
+        return code, "application/json; charset=utf-8", body
     if route == "/api/weather":
-        params = urllib.parse.parse_qs(parsed.query)
         city = (params.get("city") or [""])[0]
         result = current_weather(city)
         code = HTTPStatus.OK if "error" not in result else HTTPStatus.BAD_REQUEST
