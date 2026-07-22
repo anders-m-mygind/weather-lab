@@ -60,48 +60,114 @@ function partialPayload(city) {
   };
 }
 
-function unknownCityPayload(city) {
+function errorPayload(city, error = "unknown_city", message = `Could not find a city named '${city}'.`) {
   return {
-    error: "unknown_city",
-    message: `Could not find a city named '${city}'.`,
+    error,
+    message,
   };
 }
 
-function routeForCity(city) {
-  if (city === "Copenhagen") {
-    return { status: 200, body: successPayload("Copenhagen") };
-  }
-  if (city === "Oslo") {
-    return {
-      status: 200,
-      body: successPayload("Oslo", {
-        temperature_c: 11.7,
-        conditions: "light rain",
-        checked_at: "2026-07-22T10:25:00+00:00",
-        daily_forecast: forecastRows({
-          conditions: ["light rain", "overcast", "clear sky", "partly cloudy"],
-          high: [16, 15, 18, 19],
-          low: [9, 8, 10, 11],
-        }),
-      }),
-    };
-  }
-  if (city === "Aarhus") {
-    return { status: 200, body: partialPayload("Aarhus") };
-  }
-  return { status: 400, body: unknownCityPayload(city) };
+function comparePayload(first, second) {
+  return {
+    cities: [
+      {
+        slot: "city_a",
+        query: first.query,
+        response: first.response,
+      },
+      {
+        slot: "city_b",
+        query: second.query,
+        response: second.response,
+      },
+    ],
+  };
 }
 
-async function lookup(page, city) {
-  await page.getByLabel("City").fill(city);
-  await page.getByRole("button", { name: "Look up weather" }).click();
+function routeForComparison(cityA, cityB) {
+  if (cityA === "Copenhagen" && cityB === "Oslo") {
+    return {
+      status: 200,
+      body: comparePayload(
+        { query: "Copenhagen", response: successPayload("Copenhagen") },
+        {
+          query: "Oslo",
+          response: successPayload("Oslo", {
+            temperature_c: 11.7,
+            conditions: "light rain",
+            checked_at: "2026-07-22T10:25:00+00:00",
+            daily_forecast: forecastRows({
+              conditions: ["light rain", "overcast", "clear sky", "partly cloudy"],
+              high: [16, 15, 18, 19],
+              low: [9, 8, 10, 11],
+            }),
+          }),
+        }
+      ),
+    };
+  }
+
+  if (cityA === "Copenhagen" && cityB === "Aarhus") {
+    return {
+      status: 200,
+      body: comparePayload(
+        { query: "Copenhagen", response: successPayload("Copenhagen") },
+        { query: "Aarhus", response: partialPayload("Aarhus") }
+      ),
+    };
+  }
+
+  if (cityA === "Copenhagen" && cityB === "Atlantis") {
+    return {
+      status: 200,
+      body: comparePayload(
+        { query: "Copenhagen", response: successPayload("Copenhagen") },
+        { query: "Atlantis", response: errorPayload("Atlantis") }
+      ),
+    };
+  }
+
+  if (cityA === "Tokyo" && cityB === "Paris") {
+    return {
+      status: 200,
+      body: comparePayload(
+        { query: "Tokyo", response: successPayload("Tokyo", { temperature_c: 27.4 }) },
+        { query: "Paris", response: successPayload("Paris", { temperature_c: 24.1 }) }
+      ),
+    };
+  }
+
+  if (cityA === "Dublin" && cityB === "Reykjavik") {
+    return {
+      status: 400,
+      body: {
+        error: "invalid_compare_request",
+        message: "Provide two distinct non-empty cities using city_a and city_b.",
+      },
+    };
+  }
+
+  return {
+    status: 400,
+    body: {
+      error: "invalid_compare_request",
+      message: "Provide two distinct non-empty cities using city_a and city_b.",
+    },
+  };
+}
+
+async function compareCities(page, cityA, cityB) {
+  await page.getByLabel("First city").fill(cityA);
+  await page.getByLabel("Second city").fill(cityB);
+  await page.getByRole("button", { name: "Compare cities" }).click();
 }
 
 test.beforeEach(async ({ page }) => {
-  await page.route("**/api/weather**", async (route) => {
+  await page.route("**/api/weather/compare**", async (route) => {
     const url = new URL(route.request().url());
-    const city = url.searchParams.get("city") || "";
-    const response = routeForCity(city);
+    const cityA = url.searchParams.get("city_a") || "";
+    const cityB = url.searchParams.get("city_b") || "";
+    const response = routeForComparison(cityA, cityB);
     await route.fulfill({
       status: response.status,
       contentType: "application/json; charset=utf-8",
@@ -112,74 +178,111 @@ test.beforeEach(async ({ page }) => {
   await page.goto("/");
 });
 
-test("renders the current card and four forecast tiles", async ({ page }) => {
-  await lookup(page, "Copenhagen");
+test("renders two compare panels in submitted order", async ({ page }) => {
+  await compareCities(page, "Copenhagen", "Oslo");
 
-  const currentCard = page.getByTestId("current-weather-card");
-  await expect(currentCard).toContainText("Copenhagen");
-  await expect(currentCard).toContainText("18.4°");
-  await expect(currentCard).toContainText("partly cloudy");
+  const panels = page.getByTestId("compare-panel");
+  await expect(panels).toHaveCount(2);
 
-  const tiles = page.getByTestId("forecast-tile");
-  await expect(tiles).toHaveCount(4);
+  const firstPanel = panels.nth(0);
+  const secondPanel = panels.nth(1);
 
-  const expectedRows = forecastRows();
-  for (let index = 0; index < expectedRows.length; index += 1) {
-    const row = expectedRows[index];
-    const tile = tiles.nth(index);
-    await expect(tile).toContainText(row.weekday_label);
-    await expect(tile).toContainText(row.date);
-    await expect(tile).toContainText(row.conditions);
-    await expect(tile).toContainText(`High ${row.temperature_c_max}°C`);
-    await expect(tile).toContainText(`Low ${row.temperature_c_min}°C`);
-  }
+  await expect(firstPanel).toContainText("First city");
+  await expect(firstPanel).toContainText("Copenhagen");
+  await expect(firstPanel.getByTestId("current-weather-card")).toContainText("18.4°");
+  await expect(firstPanel.getByTestId("forecast-tile")).toHaveCount(4);
+
+  await expect(secondPanel).toContainText("Second city");
+  await expect(secondPanel).toContainText("Oslo");
+  await expect(secondPanel.getByTestId("current-weather-card")).toContainText("11.7°");
+  await expect(secondPanel.getByTestId("forecast-tile")).toHaveCount(4);
 });
 
-test("second lookup replaces the prior forecast and current card", async ({ page }) => {
-  await lookup(page, "Copenhagen");
-  await expect(page.getByTestId("forecast-tile")).toHaveCount(4);
+test("renders degraded-success and inline error states independently", async ({ page }) => {
+  await compareCities(page, "Copenhagen", "Aarhus");
 
-  await lookup(page, "Oslo");
+  const panels = page.getByTestId("compare-panel");
+  await expect(panels).toHaveCount(2);
 
-  const currentCard = page.getByTestId("current-weather-card");
-  await expect(currentCard).toContainText("Oslo");
-  await expect(currentCard).toContainText("11.7°");
-  await expect(currentCard).toContainText("light rain");
-  await expect(page.getByTestId("forecast-tile")).toHaveCount(4);
-  await expect(page.getByText("Copenhagen")).toHaveCount(0);
-});
+  const firstPanel = panels.nth(0);
+  const secondPanel = panels.nth(1);
 
-test("unknown city after success clears stale content", async ({ page }) => {
-  await lookup(page, "Copenhagen");
-  await expect(page.getByTestId("forecast-tile")).toHaveCount(4);
+  await expect(firstPanel.getByTestId("current-weather-card")).toContainText("Copenhagen");
+  await expect(firstPanel.getByTestId("forecast-tile")).toHaveCount(4);
 
-  await lookup(page, "Atlantis");
-
-  const errorState = page.getByTestId("error-state");
-  await expect(errorState).toContainText("City lookup failed");
-  await expect(errorState).toContainText("Could not find a city named 'Atlantis'.");
-  await expect(page.getByTestId("current-weather-card")).toHaveCount(0);
-  await expect(page.getByTestId("forecast-tile")).toHaveCount(0);
-});
-
-test("forecast partial after success shows a notice and no stale tiles", async ({ page }) => {
-  await lookup(page, "Copenhagen");
-  await expect(page.getByTestId("forecast-tile")).toHaveCount(4);
-
-  await lookup(page, "Aarhus");
-
-  const currentCard = page.getByTestId("current-weather-card");
-  await expect(currentCard).toContainText("Aarhus");
-  await expect(page.getByTestId("forecast-unavailable")).toContainText("Forecast unavailable");
-  await expect(page.getByTestId("forecast-unavailable")).toContainText(
+  await expect(secondPanel).toContainText("Forecast unavailable");
+  await expect(secondPanel).toContainText(
     "Forecast data was available for the city, but a complete four-day local forecast could not be assembled."
   );
-  await expect(page.getByTestId("forecast-tile")).toHaveCount(0);
+  await expect(secondPanel.getByTestId("forecast-tile")).toHaveCount(0);
 });
 
-test("mobile viewport 360x800 has no horizontal overflow", async ({ page }) => {
+test("inline errors do not disturb the other panel", async ({ page }) => {
+  await compareCities(page, "Copenhagen", "Atlantis");
+
+  const panels = page.getByTestId("compare-panel");
+  await expect(panels).toHaveCount(2);
+
+  const firstPanel = panels.nth(0);
+  const secondPanel = panels.nth(1);
+
+  await expect(firstPanel.getByTestId("current-weather-card")).toContainText("Copenhagen");
+  await expect(firstPanel.getByTestId("forecast-tile")).toHaveCount(4);
+
+  await expect(secondPanel).toContainText("Second city lookup failed");
+  await expect(secondPanel).toContainText("Could not find a city named 'Atlantis'.");
+  await expect(secondPanel.getByTestId("current-weather-card")).toHaveCount(0);
+  await expect(secondPanel.getByTestId("forecast-tile")).toHaveCount(0);
+});
+
+test("second compare replaces the prior panels atomically", async ({ page }) => {
+  await compareCities(page, "Copenhagen", "Oslo");
+  await expect(page.getByTestId("compare-panel")).toHaveCount(2);
+
+  await compareCities(page, "Tokyo", "Paris");
+
+  const out = page.locator("#out");
+  await expect(out).toContainText("Tokyo");
+  await expect(out).toContainText("Paris");
+  await expect(out).not.toContainText("Copenhagen");
+  await expect(out).not.toContainText("Oslo");
+  await expect(out).not.toContainText("Forecast unavailable");
+  await expect(out.getByTestId("compare-panel")).toHaveCount(2);
+});
+
+test("blank and duplicate cities fail client-side without a compare request", async ({ page }) => {
+  let compareRequestCount = 0;
+  await page.unroute("**/api/weather/compare**");
+  await page.route("**/api/weather/compare**", async (route) => {
+    compareRequestCount += 1;
+    await route.fulfill({
+      status: 500,
+      contentType: "application/json; charset=utf-8",
+      body: JSON.stringify({ error: "unexpected_request" }),
+    });
+  });
+
+  await page.getByRole("button", { name: "Compare cities" }).click();
+  await expect(page.getByText("Enter both city names before comparing.")).toBeVisible();
+  expect(compareRequestCount).toBe(0);
+
+  await page.getByLabel("First city").fill("Copenhagen");
+  await page.getByLabel("Second city").fill("Copenhagen");
+  await page.getByRole("button", { name: "Compare cities" }).click();
+  await expect(page.getByText("Choose two different cities.")).toBeVisible();
+  expect(compareRequestCount).toBe(0);
+});
+
+test("invalid_compare_request renders a page-level error message", async ({ page }) => {
+  await compareCities(page, "Dublin", "Reykjavik");
+
+  await expect(page.getByText("Provide two distinct non-empty cities using city_a and city_b.")).toBeVisible();
+  await expect(page.getByTestId("compare-panel")).toHaveCount(0);
+});
+
+test("mobile viewport 360x800 stacks without horizontal overflow", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 });
-  await lookup(page, "Copenhagen");
+  await compareCities(page, "Copenhagen", "Oslo");
 
   const overflow = await page.evaluate(() => {
     const width = window.innerWidth;
@@ -189,4 +292,12 @@ test("mobile viewport 360x800 has no horizontal overflow", async ({ page }) => {
   });
 
   expect(overflow).toBe(true);
+
+  const panels = page.getByTestId("compare-panel");
+  await expect(panels).toHaveCount(2);
+
+  const firstBox = await panels.nth(0).boundingBox();
+  const secondBox = await panels.nth(1).boundingBox();
+  expect(firstBox && secondBox).not.toBeNull();
+  expect(secondBox.y).toBeGreaterThan(firstBox.y);
 });
