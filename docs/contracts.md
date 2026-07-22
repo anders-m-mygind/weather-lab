@@ -109,3 +109,74 @@ HTTP `400`
 }
 ```
 
+## `GET /api/weather/compare?city_a=<city>&city_b=<city>`
+
+Returns the two single-city weather responses side by side.
+
+Request validation is strict and pinned:
+
+- `city_a` and `city_b` are both required after trim.
+- `city_a` and `city_b` must be distinct after trim, case-insensitively.
+- Repeated `city_a` or repeated `city_b` query params are rejected as invalid compare requests.
+- Unknown extra query params are ignored.
+
+### Invalid compare request
+
+HTTP `400`
+
+```json
+{
+  "error": "invalid_compare_request",
+  "message": "Provide two distinct non-empty cities using city_a and city_b."
+}
+```
+
+### Valid compare request
+
+HTTP `200`
+
+```json
+{
+  "cities": [
+    {
+      "slot": "city_a",
+      "query": "Copenhagen",
+      "response": {
+        "city": "Copenhagen",
+        "latitude": 55.6761,
+        "longitude": 12.5683,
+        "temperature_c": 18.4,
+        "wind_kmh": 13.2,
+        "conditions": "partly cloudy",
+        "source": "open-meteo",
+        "checked_at": "2026-07-22T10:15:00+00:00",
+        "daily_forecast": [
+          {
+            "date": "2026-07-23",
+            "weathercode": 2,
+            "conditions": "partly cloudy",
+            "temperature_c_max": 21.0,
+            "temperature_c_min": 13.0
+          }
+        ]
+      }
+    },
+    {
+      "slot": "city_b",
+      "query": "Oslo",
+      "response": {
+        "city": "Oslo",
+        "latitude": 59.9139,
+        "longitude": 10.7522,
+        "error": "forecast_unavailable",
+        "message": "Located the city, but the live forecast service is unreachable."
+      }
+    }
+  ]
+}
+```
+
+The compare endpoint always returns HTTP `200` for valid requests, even when one or
+both city lookups degrade or fail. Each `response` item preserves the exact
+single-city shape for that city, including `daily_forecast`, `forecast_notice`,
+or `error` + `message` as appropriate.
