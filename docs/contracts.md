@@ -111,27 +111,12 @@ HTTP `400`
 
 ## `GET /api/weather/compare?city_a=<city>&city_b=<city>`
 
-Returns the two single-city weather responses side by side.
+Returns a compare payload that keeps each slot's single-city response family intact.
+The backend trims both query values before lookup, rejects missing/blank requests,
+rejects repeated `city_a` or `city_b` parameters, and rejects duplicate cities
+after trimming in a case-insensitive way.
 
-Request validation is strict and pinned:
-
-- `city_a` and `city_b` are both required after trim.
-- `city_a` and `city_b` must be distinct after trim, case-insensitively.
-- Repeated `city_a` or repeated `city_b` query params are rejected as invalid compare requests.
-- Unknown extra query params are ignored.
-
-### Invalid compare request
-
-HTTP `400`
-
-```json
-{
-  "error": "invalid_compare_request",
-  "message": "Provide two distinct non-empty cities using city_a and city_b."
-}
-```
-
-### Valid compare request
+### Success or mixed outcome
 
 HTTP `200`
 
@@ -165,14 +150,26 @@ HTTP `200`
       "slot": "city_b",
       "query": "Oslo",
       "response": {
-        "city": "Oslo",
-        "latitude": 59.9139,
-        "longitude": 10.7522,
         "error": "forecast_unavailable",
         "message": "Located the city, but the live forecast service is unreachable."
       }
     }
   ]
+}
+```
+
+Slot responses reuse the same success and error families as `/api/weather`.
+If a slot resolves with a degraded forecast, the slot response includes
+`forecast_notice` and omits `daily_forecast`.
+
+### Invalid compare request
+
+HTTP `400`
+
+```json
+{
+  "error": "invalid_compare_request",
+  "message": "Provide two distinct non-empty cities using city_a and city_b."
 }
 ```
 

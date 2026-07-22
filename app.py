@@ -195,6 +195,10 @@ def _compare_cities_from_query(query: str) -> tuple[str, str] | None:
 
 
 def compare_weather(city_a: str, city_b: str) -> dict[str, Any]:
+    city_a = city_a.strip()
+    city_b = city_b.strip()
+    if not city_a or not city_b or city_a.casefold() == city_b.casefold():
+        return COMPARE_REQUEST_ERROR.copy()
     return {
         "cities": [
             {
@@ -234,8 +238,10 @@ def route_response(path: str) -> tuple[int, str, bytes]:
         if compare is None:
             body = json.dumps(COMPARE_REQUEST_ERROR).encode()
             return HTTPStatus.BAD_REQUEST, "application/json; charset=utf-8", body
-        body = json.dumps(compare_weather(*compare)).encode()
-        return HTTPStatus.OK, "application/json; charset=utf-8", body
+        result = compare_weather(*compare)
+        code = HTTPStatus.OK if "error" not in result else HTTPStatus.BAD_REQUEST
+        body = json.dumps(result).encode()
+        return code, "application/json; charset=utf-8", body
     if route == "/api/weather":
         city = (params.get("city") or [""])[0]
         result = current_weather(city)
