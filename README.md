@@ -5,7 +5,7 @@ builds and runs with no dependency install.
 
 ## Run
 ```bash
-python app.py        # serves on $PORT (default 8080)
+python3 app.py       # serves on $PORT (default 8080)
 # open http://localhost:8080
 ```
 
@@ -19,8 +19,13 @@ with a small built-in fallback so the app still answers offline.
 
 ## Test
 ```bash
-python -m unittest discover -s tests -v
+python3 -m unittest discover -s tests -v
+playwright test
+./scripts/check.sh
 ```
+
+The browser suite stubs `/api/weather` locally, so it stays deterministic and
+does not depend on live Open-Meteo access.
 
 ## Deploy
 Container: `docker build -t weather-lookup . && docker run -p 8080:8080 weather-lookup`.

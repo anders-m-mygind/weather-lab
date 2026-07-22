@@ -12,3 +12,11 @@ This repository is a stdlib-only weather lookup service.
 - `GET /healthz` and `GET /api/status` return service health.
 - `GET /api/weather?city=<city>` returns current weather and, when available, a four-day local forecast.
 
+## Verification
+
+- Unit suite: `python3 -m unittest discover -s tests -v`
+- Browser suite: `playwright test`
+- Full repo check: `./scripts/check.sh`
+
+The browser suite mocks `/api/weather` responses in Playwright so it is
+deterministic and does not require live Open-Meteo access.
