@@ -483,6 +483,16 @@
       return Number.isFinite(number) ? `${Math.round(number * 10) / 10}°C` : "n/a";
     }
 
+    function weekdayLabelFromDate(dateText) {
+      if (!dateText) return "Day";
+      const date = new Date(`${dateText}T00:00:00Z`);
+      if (Number.isNaN(date.getTime())) return "Day";
+      return new Intl.DateTimeFormat("en-US", {
+        weekday: "short",
+        timeZone: "UTC",
+      }).format(date);
+    }
+
     function weatherIndicator(row) {
       const condition = String(row?.conditions || "");
       const code = getForecastValue(row, "weather_code", "weathercode");
@@ -566,7 +576,7 @@
 
         const day = createEl("div", "day");
         day.append(
-          createEl("span", "", row.weekday_label || "Day"),
+          createEl("span", "", row.weekday_label || weekdayLabelFromDate(row.date)),
           createEl("span", "date", row.date || "")
         );
 
