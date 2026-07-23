@@ -238,6 +238,60 @@
       padding: 1rem 1.1rem 0;
     }
 
+    .temperature-unit {
+      display: grid;
+      gap: 0.45rem;
+      min-width: 0;
+      margin: 0;
+      padding: 0.8rem 1.1rem 0;
+      border: 0;
+    }
+
+    .temperature-unit legend {
+      padding: 0;
+      color: var(--muted);
+      font-size: 0.86rem;
+      font-weight: 700;
+    }
+
+    .temperature-unit-options {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.45rem;
+    }
+
+    .temperature-unit-option {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      padding: 0.45rem 0.7rem;
+      border: 1px solid rgba(21, 32, 43, 0.12);
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.82);
+      font-size: 0.96rem;
+      font-weight: 700;
+      color: var(--text);
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .temperature-unit-option input {
+      width: 1rem;
+      height: 1rem;
+      margin: 0;
+      accent-color: var(--accent);
+    }
+
+    .temperature-unit-option:has(input:focus-visible) {
+      outline: 3px solid rgba(39, 94, 254, 0.2);
+      outline-offset: 2px;
+    }
+
+    .temperature-unit-value {
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
     .city {
       margin: 0;
       font-size: 1.4rem;
@@ -280,6 +334,7 @@
       line-height: 0.95;
       letter-spacing: -0.08em;
       font-weight: 800;
+      font-variant-numeric: tabular-nums;
     }
 
     .conditions {
@@ -533,6 +588,10 @@
     const status = document.getElementById("form-status");
     const cityAInput = document.getElementById("city-a");
     const cityBInput = document.getElementById("city-b");
+    const compareState = {
+      temperatureUnit: "C",
+      data: null,
+    };
 
     const conditionIcons = [
       { match: /(thunderstorm|storm)/i, icon: "⚡" },
@@ -555,10 +614,23 @@
       return primary !== undefined ? primary : row?.[fallbackKey];
     }
 
-    function formatTemp(value) {
-      if (value === null || value === undefined || value === "") return "n/a";
+    function parseTemperature(value) {
+      if (value === null || value === undefined || value === "") return null;
       const number = Number(value);
-      return Number.isFinite(number) ? `${Math.round(number * 10) / 10}°C` : "n/a";
+      return Number.isFinite(number) ? number : null;
+    }
+
+    function convertTemperature(value, unit) {
+      if (unit === "F") {
+        return (value * 9) / 5 + 32;
+      }
+      return value;
+    }
+
+    function formatTemperature(value, unit) {
+      const parsed = parseTemperature(value);
+      if (parsed === null) return "n/a";
+      return `${convertTemperature(parsed, unit).toFixed(1)}°${unit}`;
     }
 
     function weekdayLabelFromDate(dateText) {
@@ -622,7 +694,47 @@
       out.setAttribute("aria-busy", "false");
     }
 
-    function renderCurrentCard(data) {
+    function temperatureUnitControl(slot, selectedUnit) {
+      const fieldset = document.createElement("fieldset");
+      fieldset.className = "temperature-unit";
+      fieldset.dataset.testid = "temperature-unit-control";
+      fieldset.dataset.slot = slot || "";
+
+      const legend = document.createElement("legend");
+      legend.textContent = "Temperature unit";
+      fieldset.append(legend);
+
+      const options = createEl("div", "temperature-unit-options");
+      const name = `temperature-unit-${slot || "compare"}`;
+      [
+        ["C", "°C"],
+        ["F", "°F"],
+      ].forEach(([unit, label]) => {
+        const option = document.createElement("label");
+        option.className = "temperature-unit-option";
+
+        const input = document.createElement("input");
+        input.type = "radio";
+        input.name = name;
+        input.value = unit;
+        input.checked = selectedUnit === unit;
+        input.addEventListener("change", () => {
+          if (!input.checked) return;
+          compareState.temperatureUnit = unit;
+          if (compareState.data) {
+            renderCompare(compareState.data, { focusSlot: slot, focusUnit: unit });
+          }
+        });
+
+        option.append(input, createEl("span", "temperature-unit-value", label));
+        options.append(option);
+      });
+
+      fieldset.append(options);
+      return fieldset;
+    }
+
+    function renderCurrentCard(data, slot) {
       const card = createEl("article", "panel");
       card.dataset.testid = "current-weather-card";
 
@@ -635,7 +747,7 @@
       const grid = createEl("div", "current-grid");
 
       const primary = createEl("section", "primary-readout");
-      const temp = createEl("p", "temp", `${Math.round((Number(data.temperature_c) || 0) * 10) / 10}°`);
+      const temp = createEl("p", "temp", formatTemperature(data.temperature_c, compareState.temperatureUnit));
       const conditions = createEl("p", "conditions", data.conditions || "unknown");
       primary.append(temp, conditions);
 
@@ -653,6 +765,7 @@
       });
       secondary.append(details);
 
+      body.append(temperatureUnitControl(slot, compareState.temperatureUnit));
       grid.append(primary, secondary);
       body.append(grid);
       card.append(head, body);
@@ -695,8 +808,8 @@
         const max = getForecastValue(row, "temp_max_c", "temperature_c_max");
         const min = getForecastValue(row, "temp_min_c", "temperature_c_min");
         range.append(
-          createEl("span", "", `High ${formatTemp(max)}`),
-          createEl("span", "", `Low ${formatTemp(min)}`)
+          createEl("span", "", `High ${formatTemperature(max, compareState.temperatureUnit)}`),
+          createEl("span", "", `Low ${formatTemperature(min, compareState.temperatureUnit)}`)
         );
 
         tile.append(day, visual, range);
@@ -757,7 +870,7 @@
       );
 
       const body = document.createElement("div");
-      body.append(renderCurrentCard(response));
+      body.append(renderCurrentCard(response, slotData.slot));
       if (Array.isArray(response.daily_forecast) && response.daily_forecast.length) {
         body.append(renderForecast(response));
       } else if (response.forecast_notice) {
@@ -768,7 +881,15 @@
       return panel;
     }
 
-    function renderCompare(data) {
+    function focusTemperatureControl(slot, unit) {
+      const selector = `[data-testid="temperature-unit-control"][data-slot="${slot}"] input[value="${unit}"]`;
+      const target = out.querySelector(selector);
+      if (target) {
+        target.focus();
+      }
+    }
+
+    function renderCompare(data, { focusSlot, focusUnit } = {}) {
       if (!isRecord(data) || !Array.isArray(data.cities) || data.cities.length !== 2) {
         renderPageError("Compare response was malformed. Please try again.");
         return;
@@ -783,8 +904,12 @@
         return;
       }
 
+      compareState.data = data;
       out.replaceChildren(...data.cities.map(renderPanel));
       out.setAttribute("aria-busy", "false");
+      if (focusSlot && focusUnit) {
+        focusTemperatureControl(focusSlot, focusUnit);
+      }
     }
 
     function validateCities() {
