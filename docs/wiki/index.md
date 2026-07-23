@@ -12,6 +12,7 @@ This repository is a stdlib-only weather lookup service.
 - `GET /healthz` and `GET /api/status` return service health.
 - `GET /api/weather?city=<city>` returns current weather and, when available, a four-day local forecast.
 - `GET /api/weather/compare?city_a=<city>&city_b=<city>` returns two slot-ordered weather responses for the compare UI.
+- The compare UI keeps a session-local temperature-unit toggle in the current-conditions card and converts rendered Celsius values client-side without refetching.
 
 ## Verification
 
