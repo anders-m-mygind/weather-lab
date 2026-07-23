@@ -12,6 +12,10 @@ function weekdayLabel(dateText) {
   }).format(new Date(`${dateText}T00:00:00Z`));
 }
 
+function fahrenheit(celsius) {
+  return (((celsius * 9) / 5) + 32).toFixed(1);
+}
+
 function forecastRows({
   startOffset = 1,
   conditions = ["partly cloudy", "overcast", "light rain", "clear sky"],
@@ -180,6 +184,116 @@ function compareResponse(cityA, cityB) {
     };
   }
 
+  if (cityA === "Nulltown" && cityB === "Frostholm") {
+    const date1 = isoDate(1);
+    const date2 = isoDate(2);
+    const date3 = isoDate(3);
+    const date4 = isoDate(4);
+    return {
+      status: 200,
+      body: {
+        cities: [
+          {
+            slot: "city_a",
+            query: "Nulltown",
+            response: {
+              city: "Nulltown",
+              latitude: 55.6761,
+              longitude: 12.5683,
+              temperature_c: null,
+              wind_kmh: 2.1,
+              conditions: "mist",
+              source: "open-meteo",
+              checked_at: "2026-07-22T10:30:00+00:00",
+              daily_forecast: [
+                {
+                  date: date1,
+                  weekday_label: weekdayLabel(date1),
+                  weathercode: 2,
+                  conditions: "cloudy",
+                  temperature_c_max: 21.0,
+                  temperature_c_min: "",
+                },
+                {
+                  date: date2,
+                  weekday_label: weekdayLabel(date2),
+                  weathercode: 3,
+                  conditions: "overcast",
+                  temperature_c_max: undefined,
+                  temperature_c_min: 11.0,
+                },
+                {
+                  date: date3,
+                  weekday_label: weekdayLabel(date3),
+                  weathercode: 61,
+                  conditions: "light rain",
+                  temperature_c_max: "bad",
+                  temperature_c_min: null,
+                },
+                {
+                  date: date4,
+                  weekday_label: weekdayLabel(date4),
+                  weathercode: 0,
+                  conditions: "clear sky",
+                  temperature_c_max: 19.0,
+                  temperature_c_min: 13.0,
+                },
+              ],
+            },
+          },
+          {
+            slot: "city_b",
+            query: "Frostholm",
+            response: {
+              city: "Frostholm",
+              latitude: 55.6761,
+              longitude: 12.5683,
+              temperature_c: -1.1,
+              wind_kmh: 5.4,
+              conditions: "snow",
+              source: "open-meteo",
+              checked_at: "2026-07-22T10:35:00+00:00",
+              daily_forecast: [
+                {
+                  date: date1,
+                  weekday_label: weekdayLabel(date1),
+                  weathercode: 71,
+                  conditions: "snow",
+                  temperature_c_max: -1.1,
+                  temperature_c_min: -7.2,
+                },
+                {
+                  date: date2,
+                  weekday_label: weekdayLabel(date2),
+                  weathercode: 71,
+                  conditions: "snow showers",
+                  temperature_c_max: 0.0,
+                  temperature_c_min: -5.5,
+                },
+                {
+                  date: date3,
+                  weekday_label: weekdayLabel(date3),
+                  weathercode: 3,
+                  conditions: "overcast",
+                  temperature_c_max: 2.2,
+                  temperature_c_min: -4.4,
+                },
+                {
+                  date: date4,
+                  weekday_label: weekdayLabel(date4),
+                  weathercode: 2,
+                  conditions: "partly cloudy",
+                  temperature_c_max: 3.3,
+                  temperature_c_min: -3.3,
+                },
+              ],
+            },
+          },
+        ],
+      },
+    };
+  }
+
   if (cityA === "Atlantis" && cityB === "Nowherecityxyz") {
     return {
       status: 200,
@@ -271,6 +385,16 @@ test("compares two cities through the compare route and trims the request", asyn
 
   const panels = page.getByTestId("compare-panel");
   await expect(panels).toHaveCount(2);
+  await expect(page.getByTestId("temperature-unit-control")).toHaveCount(2);
+  await expect(slotPanel(page, "city_a").getByTestId("temperature-unit-control")).toContainText("Temperature unit");
+  await expect(slotPanel(page, "city_a").getByRole("radio", { name: "°C" })).toBeChecked();
+  await expect(slotPanel(page, "city_b").getByRole("radio", { name: "°C" })).toBeChecked();
+  await expect(slotPanel(page, "city_a")).toContainText("18.4°C");
+  await expect(slotPanel(page, "city_b")).toContainText("11.7°C");
+  await expect(slotPanel(page, "city_a")).toContainText("High 21.0°C");
+  await expect(slotPanel(page, "city_a")).toContainText("Low 13.0°C");
+  await expect(slotPanel(page, "city_b")).toContainText("High 16.0°C");
+  await expect(slotPanel(page, "city_b")).toContainText("Low 9.0°C");
   await expect(slotPanel(page, "city_a")).toContainText("Copenhagen");
   await expect(slotPanel(page, "city_b")).toContainText("Oslo");
   await expect(slotPanel(page, "city_a").getByTestId("forecast-tile")).toHaveCount(4);
@@ -284,6 +408,62 @@ test("compares two cities through the compare route and trims the request", asyn
   expect(new URL(requests[0].url).searchParams.get("city_a")).toBe("Copenhagen");
   expect(new URL(requests[0].url).searchParams.get("city_b")).toBe("Oslo");
   expect(requests.some((entry) => entry.kind === "legacy")).toBe(false);
+});
+
+test("temperature unit toggles convert raw Celsius in both panels without refetching and persist across compares", async ({ page }) => {
+  const requests = [];
+  await setupCompareRoute(page, requests);
+  await page.goto("/");
+
+  await compareCities(page, "Copenhagen", "Oslo");
+  await expect(slotPanel(page, "city_a").getByRole("radio", { name: "°C" })).toBeChecked();
+  await expect(slotPanel(page, "city_b").getByRole("radio", { name: "°C" })).toBeChecked();
+
+  await slotPanel(page, "city_a").getByRole("radio", { name: "°F" }).check();
+
+  await expect(slotPanel(page, "city_a").getByRole("radio", { name: "°F" })).toBeChecked();
+  await expect(slotPanel(page, "city_b").getByRole("radio", { name: "°F" })).toBeChecked();
+  await expect(slotPanel(page, "city_a")).toContainText(`65.1°F`);
+  await expect(slotPanel(page, "city_b")).toContainText(`53.1°F`);
+  await expect(slotPanel(page, "city_a")).toContainText(`High 69.8°F`);
+  await expect(slotPanel(page, "city_a")).toContainText(`Low 55.4°F`);
+  await expect(slotPanel(page, "city_b")).toContainText(`High 60.8°F`);
+  await expect(slotPanel(page, "city_b")).toContainText(`Low 48.2°F`);
+  expect(requests).toHaveLength(1);
+
+  await compareCities(page, "Copenhagen", "Aarhus");
+  await expect(slotPanel(page, "city_a").getByRole("radio", { name: "°F" })).toBeChecked();
+  await expect(slotPanel(page, "city_b").getByTestId("forecast-unavailable")).toHaveCount(1);
+  await expect(slotPanel(page, "city_b")).toContainText("62.8°F");
+  await expect(slotPanel(page, "city_b").getByTestId("forecast-tile")).toHaveCount(0);
+  await expect(page.getByTestId("temperature-unit-control")).toHaveCount(2);
+
+  await page.reload();
+  await page.goto("/");
+  await compareCities(page, "Copenhagen", "Oslo");
+  await expect(slotPanel(page, "city_a").getByRole("radio", { name: "°C" })).toBeChecked();
+  await expect(slotPanel(page, "city_a")).toContainText("18.4°C");
+  await expect(slotPanel(page, "city_b")).toContainText("11.7°C");
+  expect(requests.filter((entry) => entry.kind === "compare")).toHaveLength(3);
+  expect(requests.some((entry) => entry.kind === "legacy")).toBe(false);
+});
+
+test("temperature unit controls support tab focus, arrow-key selection, and group semantics", async ({ page }) => {
+  const requests = [];
+  await setupCompareRoute(page, requests);
+  await page.goto("/");
+
+  await compareCities(page, "Copenhagen", "Oslo");
+  await expect(page.getByRole("group", { name: "Temperature unit" })).toHaveCount(2);
+
+  await page.keyboard.press("Tab");
+  await expect(slotPanel(page, "city_a").getByRole("radio", { name: "°C" })).toBeFocused();
+
+  await page.keyboard.press("ArrowRight");
+  await expect(slotPanel(page, "city_a").getByRole("radio", { name: "°F" })).toBeChecked();
+  await expect(slotPanel(page, "city_b").getByRole("radio", { name: "°F" })).toBeChecked();
+  await expect(slotPanel(page, "city_a")).toContainText("65.1°F");
+  expect(requests).toHaveLength(1);
 });
 
 test("second compare replaces stale panels and can show a mixed success and unknown-city outcome", async ({ page }) => {
@@ -301,6 +481,8 @@ test("second compare replaces stale panels and can show a mixed success and unkn
   await expect(slotPanel(page, "city_a")).toContainText("Copenhagen");
   await expect(slotPanel(page, "city_b")).toContainText("Atlantis");
   await expect(slotPanel(page, "city_b").getByTestId("slot-error")).toHaveCount(1);
+  await expect(slotPanel(page, "city_a").getByTestId("temperature-unit-control")).toHaveCount(1);
+  await expect(slotPanel(page, "city_b").getByTestId("temperature-unit-control")).toHaveCount(0);
   await expect(page.getByText("Oslo")).toHaveCount(0);
   await expect(page.getByTestId("forecast-tile")).toHaveCount(4);
 });
@@ -314,11 +496,17 @@ test("compare renders a forecast notice in one slot and keeps the notice panel s
   await expect(page.getByTestId("compare-panel")).toHaveCount(2);
 
   await expect(slotPanel(page, "city_a").getByTestId("forecast-tile")).toHaveCount(4);
+  await expect(slotPanel(page, "city_a").getByTestId("temperature-unit-control")).toHaveCount(1);
+  await expect(slotPanel(page, "city_b").getByTestId("temperature-unit-control")).toHaveCount(1);
   await expect(slotPanel(page, "city_b").getByTestId("forecast-unavailable")).toHaveCount(1);
   await expect(slotPanel(page, "city_b")).toContainText("Forecast unavailable");
   await expect(slotPanel(page, "city_b")).toContainText(
     "Forecast data was available for the city, but a complete four-day local forecast could not be assembled."
   );
+  await expect(slotPanel(page, "city_b")).toContainText("17.1°C");
+  await slotPanel(page, "city_b").getByRole("radio", { name: "°F" }).check();
+  await expect(slotPanel(page, "city_b")).toContainText("62.8°F");
+  expect(requests).toHaveLength(1);
 });
 
 test("compare renders a forecast-unavailable error in one slot and does not confuse it with forecast notice", async ({ page }) => {
@@ -331,6 +519,8 @@ test("compare renders a forecast-unavailable error in one slot and does not conf
 
   await expect(slotPanel(page, "city_a").getByTestId("forecast-tile")).toHaveCount(4);
   await expect(slotPanel(page, "city_b").getByTestId("slot-error")).toHaveCount(1);
+  await expect(slotPanel(page, "city_a").getByTestId("temperature-unit-control")).toHaveCount(1);
+  await expect(slotPanel(page, "city_b").getByTestId("temperature-unit-control")).toHaveCount(0);
   await expect(slotPanel(page, "city_b")).toContainText("Second city lookup failed");
   await expect(slotPanel(page, "city_b")).toContainText(
     "Located the city, but the live forecast service is unreachable."
@@ -350,6 +540,32 @@ test("compare renders both errors independently when the server returns HTTP 200
   await expect(page.getByTestId("current-weather-card")).toHaveCount(0);
   await expect(slotPanel(page, "city_a")).toContainText("Atlantis");
   await expect(slotPanel(page, "city_b")).toContainText("Nowherecityxyz");
+});
+
+test("invalid temperature data renders n/a while valid negative values still convert", async ({ page }) => {
+  const requests = [];
+  await setupCompareRoute(page, requests);
+  await page.goto("/");
+
+  await compareCities(page, "Nulltown", "Frostholm");
+  await expect(page.getByTestId("compare-panel")).toHaveCount(2);
+  await expect(slotPanel(page, "city_a")).toContainText("n/a");
+  await expect(slotPanel(page, "city_a")).toContainText("High 21.0°C");
+  await expect(slotPanel(page, "city_a")).toContainText("Low n/a");
+  await expect(slotPanel(page, "city_a")).toContainText("High n/a");
+  await expect(slotPanel(page, "city_b")).toContainText("-1.1°C");
+
+  await slotPanel(page, "city_a").getByRole("radio", { name: "°F" }).check();
+
+  await expect(slotPanel(page, "city_a")).toContainText("n/a");
+  await expect(slotPanel(page, "city_a")).toContainText("High 69.8°F");
+  await expect(slotPanel(page, "city_a")).toContainText("Low n/a");
+  await expect(slotPanel(page, "city_a")).toContainText("High n/a");
+  await expect(slotPanel(page, "city_b")).toContainText(`30.0°F`);
+  await expect(slotPanel(page, "city_b")).toContainText(`High 30.0°F`);
+  await expect(slotPanel(page, "city_b")).toContainText(`Low 19.0°F`);
+  expect(requests).toHaveLength(1);
+  expect(requests[0].kind).toBe("compare");
 });
 
 test("invalid compare submissions are blocked on the client without a network request", async ({ page }) => {
@@ -395,4 +611,17 @@ test("mobile viewport 360x800 stays stacked without horizontal overflow", async 
   });
 
   expect(overflow).toBe(true);
+  await expect(page.getByTestId("temperature-unit-control")).toHaveCount(2);
+  const firstBox = await slotPanel(page, "city_a").getByTestId("temperature-unit-control").boundingBox();
+  const secondBox = await slotPanel(page, "city_b").getByTestId("temperature-unit-control").boundingBox();
+  if (!firstBox || !secondBox) {
+    throw new Error("Temperature unit controls were not laid out on mobile");
+  }
+  expect(firstBox.x + firstBox.width).toBeLessThanOrEqual(360);
+  expect(secondBox.x + secondBox.width).toBeLessThanOrEqual(360);
+
+  await slotPanel(page, "city_a").getByRole("radio", { name: "°F" }).click();
+  await expect(slotPanel(page, "city_a")).toContainText("65.1°F");
+  await expect(slotPanel(page, "city_b")).toContainText("53.1°F");
+  expect(requests).toHaveLength(1);
 });
