@@ -376,6 +376,27 @@ function slotPanel(page, slot) {
   return page.locator(`[data-testid="compare-panel"][data-slot="${slot}"]`);
 }
 
+function versionBanner(page) {
+  return page.getByRole("banner", { name: "Version banner" });
+}
+
+async function boundingBoxOrFail(locator, message) {
+  const box = await locator.boundingBox();
+  if (!box) {
+    throw new Error(message);
+  }
+  return box;
+}
+
+async function hasNoHorizontalOverflow(page) {
+  return page.evaluate(() => {
+    const width = window.innerWidth;
+    const doc = document.documentElement;
+    const body = document.body;
+    return Math.max(doc.scrollWidth, body.scrollWidth) <= width;
+  });
+}
+
 test("compares two cities through the compare route and trims the request", async ({ page }) => {
   const requests = [];
   await setupCompareRoute(page, requests);
@@ -408,6 +429,77 @@ test("compares two cities through the compare route and trims the request", asyn
   expect(new URL(requests[0].url).searchParams.get("city_a")).toBe("Copenhagen");
   expect(new URL(requests[0].url).searchParams.get("city_b")).toBe("Oslo");
   expect(requests.some((entry) => entry.kind === "legacy")).toBe(false);
+});
+
+test("version banner stays pinned and keeps the hero clear on initial load", async ({ page }) => {
+  const sizes = [
+    { width: 1280, height: 800 },
+    { width: 360, height: 800 },
+    { width: 320, height: 800 },
+  ];
+
+  for (const size of sizes) {
+    await page.setViewportSize(size);
+    await page.goto("/");
+
+    const banner = versionBanner(page);
+    await expect(banner).toBeVisible();
+    await expect(banner).toContainText("WEATHER LAB — EPIC v2");
+
+    const bannerBox = await boundingBoxOrFail(banner, "Version banner was not rendered");
+    const titleBox = await boundingBoxOrFail(page.getByRole("heading", { name: "See two cities side by side" }), "Hero heading was not rendered");
+    const firstFieldBox = await boundingBoxOrFail(page.getByLabel("First city"), "First city input was not rendered");
+    const secondFieldBox = await boundingBoxOrFail(page.getByLabel("Second city"), "Second city input was not rendered");
+    const buttonBox = await boundingBoxOrFail(page.getByRole("button", { name: "Compare cities" }), "Compare button was not rendered");
+    const statusBox = await boundingBoxOrFail(page.locator("#form-status"), "Form status region was not rendered");
+
+    expect(titleBox.y).toBeGreaterThanOrEqual(bannerBox.y + bannerBox.height - 1);
+    expect(firstFieldBox.y).toBeGreaterThanOrEqual(titleBox.y + titleBox.height - 1);
+    expect(secondFieldBox.y).toBeGreaterThanOrEqual(firstFieldBox.y - 1);
+    expect(buttonBox.y).toBeGreaterThanOrEqual(firstFieldBox.y - 1);
+    expect(statusBox.y).toBeGreaterThanOrEqual(buttonBox.y + buttonBox.height - 1);
+
+    await page.keyboard.press("Tab");
+    await expect(page.getByLabel("First city")).toBeFocused();
+    const focusOutline = await page.$eval("#city-a", (el) => {
+      const style = getComputedStyle(el);
+      return {
+        outlineStyle: style.outlineStyle,
+        outlineWidth: style.outlineWidth,
+      };
+    });
+    expect(focusOutline.outlineStyle).not.toBe("none");
+    expect(parseFloat(focusOutline.outlineWidth)).toBeGreaterThan(0);
+
+    const focusedBox = await boundingBoxOrFail(page.getByLabel("First city"), "First city input lost its box during focus");
+    expect(focusedBox.y).toBeGreaterThanOrEqual(bannerBox.y + bannerBox.height - 1);
+
+    expect(await hasNoHorizontalOverflow(page)).toBe(true);
+  }
+});
+
+test("version banner stays pinned after compare results make the page scrollable", async ({ page }) => {
+  const requests = [];
+  await setupCompareRoute(page, requests);
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto("/");
+
+  await compareCities(page, "Copenhagen", "Oslo");
+
+  await expect(page.getByTestId("compare-panel")).toHaveCount(2);
+  await expect(versionBanner(page)).toContainText("WEATHER LAB — EPIC v2");
+
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  const bannerBox = await boundingBoxOrFail(versionBanner(page), "Version banner was not rendered after scroll");
+  expect(bannerBox.y).toBe(0);
+  expect(await hasNoHorizontalOverflow(page)).toBe(true);
+
+  await expect(slotPanel(page, "city_a")).toContainText("Copenhagen");
+  await expect(slotPanel(page, "city_b")).toContainText("Oslo");
+  await expect(slotPanel(page, "city_a").getByTestId("forecast-tile")).toHaveCount(4);
+  await expect(slotPanel(page, "city_b").getByTestId("forecast-tile")).toHaveCount(4);
+  expect(requests).toHaveLength(1);
+  expect(requests[0].kind).toBe("compare");
 });
 
 test("temperature unit toggles convert raw Celsius in both panels without refetching and persist across compares", async ({ page }) => {

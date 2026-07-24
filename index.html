@@ -58,6 +58,32 @@
       z-index: -1;
     }
 
+    .version-banner {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      padding: 0.85rem clamp(0.85rem, 2.8vw, 1.5rem) 0.7rem;
+      backdrop-filter: blur(12px);
+    }
+
+    .version-banner__inner {
+      width: min(100%, 76rem);
+      margin: 0 auto;
+      padding: 0.72rem 1rem;
+      border: 1px solid rgba(21, 32, 43, 0.1);
+      border-radius: 999px;
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.95), rgba(247, 250, 255, 0.9));
+      box-shadow: var(--shadow-soft);
+      color: var(--accent);
+      font-size: clamp(0.72rem, 1.8vw, 0.84rem);
+      font-weight: 800;
+      letter-spacing: 0.16em;
+      line-height: 1.2;
+      text-align: center;
+      text-transform: uppercase;
+      overflow-wrap: anywhere;
+    }
+
     .shell {
       width: min(100%, 76rem);
       margin: 0 auto;
@@ -560,6 +586,9 @@
   </style>
 </head>
 <body>
+  <header class="version-banner" aria-label="Version banner">
+    <div class="version-banner__inner">WEATHER LAB — EPIC v2</div>
+  </header>
   <div class="shell">
     <section class="hero" aria-labelledby="title">
       <p class="eyebrow">Two-city compare</p>
