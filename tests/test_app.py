@@ -60,6 +60,7 @@ class RoutingTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertIn("text/html", ctype)
         self.assertIn(b"Weather Lookup", body)
+        self.assertIn("WEATHER LAB — EPIC v2".encode("utf-8"), body)
 
     def test_healthz_ok(self):
         status, ctype, body = app.route_response("/healthz")
