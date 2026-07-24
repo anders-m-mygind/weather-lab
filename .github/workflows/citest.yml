@@ -1,0 +1,29 @@
+name: Deploy weather-lab (test)
+# Mirror of the prod ci.yml (deploy.yml), pointed at the TEST environment (:18089).
+# Auto-previews an epic branch on push so a change is verified on test BEFORE it is
+# promoted to main; also fireable on demand (workflow_dispatch with a ref).
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: branch or sha to deploy to the test environment
+        required: false
+  push:
+    branches: ["epic/**"]
+jobs:
+  deploy-test:
+    runs-on: [self-hosted, weather-lab]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.ref || github.ref }}
+      - name: Deploy ref to the test environment (:18089)
+        run: |
+          REF="${{ github.event.inputs.ref || github.ref_name }}"
+          TAG=$(echo "$REF" | tr "/" "-")
+          docker build -t weather-lab-test:$TAG .
+          # take over :18089 from whatever held it (bt1v2 local deploy or a prior test run)
+          docker rm -f weather-lab-test bt1v2-project-weather-lab-test 2>/dev/null || true
+          docker run -d --name weather-lab-test --restart unless-stopped -p 18089:8080 weather-lab-test:$TAG
+          sleep 4
+          curl -fsS http://localhost:18089/ >/dev/null && echo "TEST :18089 now serving $REF"
