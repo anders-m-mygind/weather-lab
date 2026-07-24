@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       sha:
-        description: commit to deploy (informational)
+        description: commit to deploy (checked out for reverts/redeploys)
         required: false
   push:
     branches: [main]
@@ -12,13 +12,13 @@ jobs:
     runs-on: [self-hosted, weather-lab]
     steps:
       - uses: actions/checkout@v4
-      - name: Build image
-        run: docker build -t weather-lab-prod:${{ github.sha }} .
-      - name: Deploy to productive site (:18096)
+        with:
+          ref: ${{ github.event.inputs.sha || github.sha }}
+      - name: Deploy commit to productive site (:18096)
         run: |
+          SHA="${{ github.event.inputs.sha || github.sha }}"
+          docker build -t weather-lab-prod:$SHA .
           docker rm -f weather-lab-prod 2>/dev/null || true
-          docker run -d --name weather-lab-prod --restart unless-stopped -p 18096:8080 weather-lab-prod:${{ github.sha }}
-      - name: Health check
-        run: |
+          docker run -d --name weather-lab-prod --restart unless-stopped -p 18096:8080 weather-lab-prod:$SHA
           sleep 4
-          curl -fsS http://localhost:18096/ >/dev/null && echo "PRODUCTIVE site is up on :18096 (sha ${{ github.sha }})"
+          curl -fsS http://localhost:18096/ >/dev/null && echo "PRODUCTIVE :18096 now serving $SHA"
