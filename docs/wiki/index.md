@@ -20,5 +20,7 @@ This repository is a stdlib-only weather lookup service.
 - Browser suite: `playwright test`
 - Full repo check: `./scripts/check.sh`
 
-The browser suite mocks `/api/weather/compare` responses in Playwright so it is
-deterministic and does not require live Open-Meteo access.
+The browser suite exercises the real `python3 app.py` server for banner,
+compare, unit-toggle, and mobile-overflow coverage. Targeted Playwright
+routing is still used in dedicated edge-case tests when fixed payloads are
+required.

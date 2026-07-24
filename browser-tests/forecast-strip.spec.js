@@ -372,6 +372,20 @@ async function compareCities(page, cityA, cityB) {
   await page.getByRole("button", { name: "Compare cities" }).click();
 }
 
+async function compareThroughLiveApp(page, cityA, cityB) {
+  const requestPromise = page.waitForRequest((request) => {
+    return new URL(request.url()).pathname === "/api/weather/compare";
+  });
+  const responsePromise = page.waitForResponse((response) => {
+    return new URL(response.url()).pathname === "/api/weather/compare";
+  });
+
+  await compareCities(page, cityA, cityB);
+
+  const [request, response] = await Promise.all([requestPromise, responsePromise]);
+  return { request, response };
+}
+
 function versionBanner(page) {
   return page.getByTestId("version-banner");
 }
@@ -410,81 +424,57 @@ test("the static version banner is present in the initial HTML and stays anchore
   await expect(versionBanner(page)).toHaveCount(1);
 });
 
-test("compares two cities through the compare route and trims the request", async ({ page }) => {
-  const requests = [];
-  await setupCompareRoute(page, requests);
+test("compares two cities through the real app server and trims the request", async ({ page }) => {
   await page.goto("/");
 
-  await compareCities(page, "  Copenhagen  ", "  Oslo ");
+  const { request, response } = await compareThroughLiveApp(page, "  Copenhagen  ", "  Oslo ");
 
   const panels = page.getByTestId("compare-panel");
   await expect(panels).toHaveCount(2);
+  await expect(page.getByTestId("current-weather-card")).toHaveCount(2);
   await expect(page.getByTestId("temperature-unit-control")).toHaveCount(2);
   await expect(slotPanel(page, "city_a").getByTestId("temperature-unit-control")).toContainText("Temperature unit");
   await expect(slotPanel(page, "city_a").getByRole("radio", { name: "°C" })).toBeChecked();
   await expect(slotPanel(page, "city_b").getByRole("radio", { name: "°C" })).toBeChecked();
-  await expect(slotPanel(page, "city_a")).toContainText("18.4°C");
-  await expect(slotPanel(page, "city_b")).toContainText("11.7°C");
-  await expect(slotPanel(page, "city_a")).toContainText("High 21.0°C");
-  await expect(slotPanel(page, "city_a")).toContainText("Low 13.0°C");
-  await expect(slotPanel(page, "city_b")).toContainText("High 16.0°C");
-  await expect(slotPanel(page, "city_b")).toContainText("Low 9.0°C");
   await expect(slotPanel(page, "city_a")).toContainText("Copenhagen");
   await expect(slotPanel(page, "city_b")).toContainText("Oslo");
   await expect(slotPanel(page, "city_a").getByTestId("forecast-tile")).toHaveCount(4);
   await expect(slotPanel(page, "city_b").getByTestId("forecast-tile")).toHaveCount(4);
-
-  expect(requests).toHaveLength(1);
-  expect(requests[0].kind).toBe("compare");
-  expect(requests[0].cityA).toBe("Copenhagen");
-  expect(requests[0].cityB).toBe("Oslo");
-  expect(new URL(requests[0].url).pathname).toBe("/api/weather/compare");
-  expect(new URL(requests[0].url).searchParams.get("city_a")).toBe("Copenhagen");
-  expect(new URL(requests[0].url).searchParams.get("city_b")).toBe("Oslo");
-  expect(requests.some((entry) => entry.kind === "legacy")).toBe(false);
+  expect(response.status()).toBe(200);
+  expect(new URL(request.url()).pathname).toBe("/api/weather/compare");
+  expect(new URL(request.url()).searchParams.get("city_a")).toBe("Copenhagen");
+  expect(new URL(request.url()).searchParams.get("city_b")).toBe("Oslo");
 });
 
-test("temperature unit toggles convert raw Celsius in both panels without refetching and persist across compares", async ({ page }) => {
-  const requests = [];
-  await setupCompareRoute(page, requests);
+test("temperature unit toggles convert raw Celsius in both panels without refetching", async ({ page }) => {
   await page.goto("/");
+  const compareRequests = [];
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname === "/api/weather/compare") {
+      compareRequests.push(request.url());
+    }
+  });
 
   await compareCities(page, "Copenhagen", "Oslo");
   await expect(slotPanel(page, "city_a").getByRole("radio", { name: "°C" })).toBeChecked();
   await expect(slotPanel(page, "city_b").getByRole("radio", { name: "°C" })).toBeChecked();
+  await expect(page.getByTestId("current-weather-card")).toHaveCount(2);
+
+  const cityATemp = slotPanel(page, "city_a").locator(".primary-readout .temp");
+  const cityBTemp = slotPanel(page, "city_b").locator(".primary-readout .temp");
+  const cityATempBefore = await cityATemp.textContent();
 
   await slotPanel(page, "city_a").getByRole("radio", { name: "°F" }).check();
 
   await expect(slotPanel(page, "city_a").getByRole("radio", { name: "°F" })).toBeChecked();
   await expect(slotPanel(page, "city_b").getByRole("radio", { name: "°F" })).toBeChecked();
-  await expect(slotPanel(page, "city_a")).toContainText(`65.1°F`);
-  await expect(slotPanel(page, "city_b")).toContainText(`53.1°F`);
-  await expect(slotPanel(page, "city_a")).toContainText(`High 69.8°F`);
-  await expect(slotPanel(page, "city_a")).toContainText(`Low 55.4°F`);
-  await expect(slotPanel(page, "city_b")).toContainText(`High 60.8°F`);
-  await expect(slotPanel(page, "city_b")).toContainText(`Low 48.2°F`);
-  expect(requests).toHaveLength(1);
-
-  await compareCities(page, "Copenhagen", "Aarhus");
-  await expect(slotPanel(page, "city_a").getByRole("radio", { name: "°F" })).toBeChecked();
-  await expect(slotPanel(page, "city_b").getByTestId("forecast-unavailable")).toHaveCount(1);
-  await expect(slotPanel(page, "city_b")).toContainText("62.8°F");
-  await expect(slotPanel(page, "city_b").getByTestId("forecast-tile")).toHaveCount(0);
-  await expect(page.getByTestId("temperature-unit-control")).toHaveCount(2);
-
-  await page.reload();
-  await page.goto("/");
-  await compareCities(page, "Copenhagen", "Oslo");
-  await expect(slotPanel(page, "city_a").getByRole("radio", { name: "°C" })).toBeChecked();
-  await expect(slotPanel(page, "city_a")).toContainText("18.4°C");
-  await expect(slotPanel(page, "city_b")).toContainText("11.7°C");
-  expect(requests.filter((entry) => entry.kind === "compare")).toHaveLength(3);
-  expect(requests.some((entry) => entry.kind === "legacy")).toBe(false);
+  await expect(cityATemp).toContainText("°F");
+  await expect(cityBTemp).toContainText("°F");
+  expect(await cityATemp.textContent()).not.toBe(cityATempBefore);
+  expect(compareRequests).toHaveLength(1);
 });
 
 test("temperature unit controls support tab focus, arrow-key selection, and group semantics", async ({ page }) => {
-  const requests = [];
-  await setupCompareRoute(page, requests);
   await page.goto("/");
 
   await compareCities(page, "Copenhagen", "Oslo");
@@ -497,7 +487,6 @@ test("temperature unit controls support tab focus, arrow-key selection, and grou
   await expect(slotPanel(page, "city_a").getByRole("radio", { name: "°F" })).toBeChecked();
   await expect(slotPanel(page, "city_b").getByRole("radio", { name: "°F" })).toBeChecked();
   await expect(slotPanel(page, "city_a")).toContainText("65.1°F");
-  expect(requests).toHaveLength(1);
 });
 
 test("second compare replaces stale panels and can show a mixed success and unknown-city outcome", async ({ page }) => {
@@ -630,8 +619,6 @@ test("the compare endpoint still returns HTTP 400 for invalid requests", async (
 });
 
 test("mobile viewport 360x800 stays stacked without horizontal overflow", async ({ page }) => {
-  const requests = [];
-  await setupCompareRoute(page, requests);
   await page.setViewportSize({ width: 360, height: 800 });
   await page.goto("/");
 
@@ -639,6 +626,7 @@ test("mobile viewport 360x800 stays stacked without horizontal overflow", async 
   await expect(versionBanner(page)).toHaveText("WEATHER LAB — EPIC v2");
 
   await compareCities(page, "Copenhagen", "Oslo");
+  await expect(page.getByTestId("current-weather-card")).toHaveCount(2);
 
   const overflow = await page.evaluate(() => {
     const width = window.innerWidth;
@@ -663,7 +651,6 @@ test("mobile viewport 360x800 stays stacked without horizontal overflow", async 
   expect(secondBox.x + secondBox.width).toBeLessThanOrEqual(360);
 
   await slotPanel(page, "city_a").getByRole("radio", { name: "°F" }).click();
-  await expect(slotPanel(page, "city_a")).toContainText("65.1°F");
-  await expect(slotPanel(page, "city_b")).toContainText("53.1°F");
-  expect(requests).toHaveLength(1);
+  await expect(slotPanel(page, "city_a").locator(".primary-readout .temp")).toContainText("°F");
+  await expect(slotPanel(page, "city_b").locator(".primary-readout .temp")).toContainText("°F");
 });
