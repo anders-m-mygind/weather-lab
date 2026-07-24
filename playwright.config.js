@@ -11,7 +11,7 @@ module.exports = defineConfig({
     trace: "on-first-retry",
   },
   webServer: {
-    command: "python3 app.py",
+    command: "PYTHONPATH=. python3 app.py",
     url: "http://127.0.0.1:8080",
     reuseExistingServer: true,
     timeout: 60_000,
