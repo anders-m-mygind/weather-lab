@@ -372,9 +372,43 @@ async function compareCities(page, cityA, cityB) {
   await page.getByRole("button", { name: "Compare cities" }).click();
 }
 
+function versionBanner(page) {
+  return page.getByTestId("version-banner");
+}
+
 function slotPanel(page, slot) {
   return page.locator(`[data-testid="compare-panel"][data-slot="${slot}"]`);
 }
+
+test("the static version banner is present in the initial HTML and stays anchored above the hero", async ({ page }) => {
+  await page.goto("/", { waitUntil: "domcontentloaded" });
+
+  const banner = versionBanner(page);
+  const heroHeading = page.getByRole("heading", { name: "See two cities side by side" });
+
+  await expect(banner).toHaveCount(1);
+  await expect(banner).toHaveText("WEATHER LAB — EPIC v2");
+  await expect(heroHeading).toBeVisible();
+
+  const initialBannerBox = await banner.boundingBox();
+  const heroBox = await heroHeading.boundingBox();
+  if (!initialBannerBox || !heroBox) {
+    throw new Error("Banner or hero heading was not rendered");
+  }
+
+  expect(initialBannerBox.y).toBe(0);
+  expect(heroBox.y).toBeGreaterThanOrEqual(initialBannerBox.y + initialBannerBox.height);
+
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+
+  const scrolledBannerBox = await banner.boundingBox();
+  if (!scrolledBannerBox) {
+    throw new Error("Banner was not rendered after scroll");
+  }
+
+  expect(scrolledBannerBox.y).toBe(0);
+  await expect(versionBanner(page)).toHaveCount(1);
+});
 
 test("compares two cities through the compare route and trims the request", async ({ page }) => {
   const requests = [];
@@ -601,6 +635,9 @@ test("mobile viewport 360x800 stays stacked without horizontal overflow", async 
   await page.setViewportSize({ width: 360, height: 800 });
   await page.goto("/");
 
+  await expect(versionBanner(page)).toHaveCount(1);
+  await expect(versionBanner(page)).toHaveText("WEATHER LAB — EPIC v2");
+
   await compareCities(page, "Copenhagen", "Oslo");
 
   const overflow = await page.evaluate(() => {
@@ -611,6 +648,11 @@ test("mobile viewport 360x800 stays stacked without horizontal overflow", async 
   });
 
   expect(overflow).toBe(true);
+  const bannerBox = await versionBanner(page).boundingBox();
+  if (!bannerBox) {
+    throw new Error("Banner was not rendered on mobile");
+  }
+  expect(bannerBox.y).toBe(0);
   await expect(page.getByTestId("temperature-unit-control")).toHaveCount(2);
   const firstBox = await slotPanel(page, "city_a").getByTestId("temperature-unit-control").boundingBox();
   const secondBox = await slotPanel(page, "city_b").getByTestId("temperature-unit-control").boundingBox();

@@ -9,6 +9,8 @@
       color-scheme: light;
       --bg: #f3efe7;
       --bg-accent: #dbe9ff;
+      --banner-height: clamp(2.75rem, 5vw, 3rem);
+      --banner-bg: #275efe;
       --panel: rgba(255, 255, 255, 0.86);
       --panel-strong: #ffffff;
       --text: #15202b;
@@ -43,7 +45,31 @@
       min-height: 100vh;
       color: var(--text);
       font-family: "Avenir Next", "Segoe UI", system-ui, sans-serif;
+      padding-top: var(--banner-height);
       overflow-x: clip;
+    }
+
+    .version-banner {
+      position: fixed;
+      inset: 0 0 auto 0;
+      z-index: 1000;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+      height: var(--banner-height);
+      padding: 0 1rem;
+      border-radius: 0;
+      border: 0;
+      box-shadow: none;
+      background: var(--banner-bg);
+      color: #fff;
+      font-size: 0.78rem;
+      font-weight: 800;
+      letter-spacing: 0.14em;
+      text-align: center;
+      white-space: nowrap;
+      overflow: hidden;
     }
 
     body::before {
@@ -560,6 +586,9 @@
   </style>
 </head>
 <body>
+  <div class="version-banner" id="version-banner" data-testid="version-banner" role="banner">
+    WEATHER LAB — EPIC v2
+  </div>
   <div class="shell">
     <section class="hero" aria-labelledby="title">
       <p class="eyebrow">Two-city compare</p>
